@@ -8,6 +8,111 @@ import {
   writeSource,
 } from "./support/parser.js";
 
+const commentRecoveryCases = [
+  ...["()", ")", ";", "&", "|", "&&", "||", "fi"].map((token) => [
+    `stray ${token}`,
+    "",
+    token,
+    " ",
+    "# printf COMMENT",
+    "\necho AFTER\n",
+  ]),
+  ["EOF", "", ")", " ", "# printf COMMENT", ""],
+  ["empty EOF comment", "", "fi", " ", "#", ""],
+  ["EOF backslash", "", "&&", " ", "# printf COMMENT\\", ""],
+  ["adjacent operator", "", ";", "", "# printf COMMENT", "\necho AFTER\n"],
+  ["tab", "", ")", "\t", "# printf COMMENT", "\necho AFTER\n"],
+  [
+    "continued boundary",
+    "",
+    "fi",
+    " \\\n",
+    "# printf COMMENT",
+    "\necho AFTER\n",
+  ],
+  ["raw newline", "", ")", " ", "# printf COMMENT\\", "\necho AFTER\n"],
+  ["NUL and Unicode", "", ")", " ", `# 日\0本語 \${:}`, "\necho AFTER\n"],
+  [
+    "after a command",
+    "echo BEFORE; ",
+    ")",
+    " ",
+    "# printf COMMENT",
+    "\necho AFTER\n",
+  ],
+  [
+    "command substitution",
+    "echo $(",
+    "&&",
+    " ",
+    `# ) \${:}`,
+    "\necho AFTER\n)\n",
+  ],
+  ["backquote substitution", "echo `", "&&", " ", `# \${:}`, "\necho AFTER`\n"],
+  ["backquote boundary", "echo `", "&&", " ", `# \${:}`, "`\necho AFTER\n"],
+  [
+    "pending here-document",
+    "cat <<END; ",
+    ")",
+    " ",
+    "# printf COMMENT",
+    "\nbody\nEND\necho AFTER\n",
+  ],
+];
+for (const [name, before, token, gap, comment, after] of commentRecoveryCases) {
+  test(`recovery preserves comment boundaries and repair restores the CST: ${name}`, () => {
+    const damagedText = `${before}${token}${gap}${comment}${after}`;
+    const validText = `${before}:${gap}${comment}${after}`;
+    const damaged = writeSource(`${name}-comment-damaged`, damagedText);
+    const valid = writeSource(`${name}-comment-valid`, validText);
+    const byte = Buffer.byteLength(before);
+    const damage = { byte, deleteBytes: 1, insert: token };
+    const repair = { byte, deleteBytes: Buffer.byteLength(token), insert: ":" };
+    const start = Buffer.byteLength(before + token + gap);
+    const end = start + Buffer.byteLength(comment);
+    for (const options of [
+      { source: damaged },
+      { source: valid, edits: [damage], expectedSource: damaged },
+    ]) {
+      const result = runParse({ ...options, mode: "recovery" });
+      assert.equal(result.recovery, true, name);
+      const nodes = sourceNodes(result.output, damagedText);
+      assert.deepEqual(
+        nodes
+          .filter(({ type }) => type === "comment_text")
+          .map(({ start, end, text }) => ({ start, end, text })),
+        [{ start, end, text: comment }],
+        name,
+      );
+      assert.ok(
+        !nodes.some(
+          (node) =>
+            node.type === "word" && node.start < end && node.end > start,
+        ),
+        `${name}: comment content became a word`,
+      );
+      if (after.includes("echo AFTER")) {
+        assert.ok(
+          nodes.some(
+            ({ type, text }) =>
+              type === "simple_command" && text === "echo AFTER",
+          ),
+          name,
+        );
+      }
+    }
+    assertRepeatedColdParse("recovery", damaged, name);
+    assertIncrementalEqualsFresh(damaged, valid, `${name}: repair`, repair);
+    assertIncrementalEqualsFresh(
+      valid,
+      valid,
+      `${name}: roundtrip`,
+      damage,
+      repair,
+    );
+  });
+}
+
 const recoveryCases = [
   ["backquote pending token", ": `cat <<A)$(printf X)\n`\n", ")$", ";;$"],
   ["parameter colon before close", `: \${a:-}\n`, ":-", ":"],

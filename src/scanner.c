@@ -7102,6 +7102,11 @@ source_context_commit(struct Scanner *scanner, enum TokenType symbol) {
     case PARAMETER_CLOSE:
     case ARITHMETIC_EXPANSION_END:
       return source_context_pop(scanner);
+    case COMMENT_BOUNDARY:
+    case TRAILING_COMMENT_BOUNDARY:
+      // Recovery may discard a boundary token while retaining its state.
+      return top_context_opener(scanner) == COMMENT_START ||
+        source_context_push(scanner, COMMENT_START);
     case BACKQUOTE_END: {
       size_t pending = pending_backquote_context(scanner);
       if (pending != SIZE_MAX) {
@@ -7206,9 +7211,6 @@ static bool begin_lexical_emission(
     }
   }
   if (symbol == COMMENT_START) {
-    if (!source_context_push(scanner, COMMENT_START)) {
-      return false;
-    }
     scanner->source.stages[scanner->source.stage_count - 1].disabled = true;
   }
   return true;
@@ -8504,6 +8506,10 @@ select_recovery_symbols(const struct Scanner *scanner, bool *valid) {
     [WORD_TILDE_START] = true,
   };
   memcpy(valid, base_symbols, sizeof(base_symbols));
+  enum TokenType opener = top_context_opener(scanner);
+  bool shell_level = opener == TOKEN_COUNT || is_substitution_context(opener);
+  valid[COMMENT_BOUNDARY] = shell_level;
+  valid[TRAILING_COMMENT_BOUNDARY] = shell_level;
   if (scanner->emission.active || !recovery_word_context(scanner)) {
     return;
   }
@@ -8512,7 +8518,6 @@ select_recovery_symbols(const struct Scanner *scanner, bool *valid) {
       valid[index] = false;
     }
   }
-  enum TokenType opener = top_context_opener(scanner);
   if (opener == SQ_OPEN) {
     valid[SQ_CLOSE] = true;
     valid[SINGLE_QUOTE_CONTENT_BEGIN] = true;
@@ -8557,6 +8562,12 @@ static bool classify_recovery_source(
 ) {
   if (recovery_word_context(scanner)) {
     return classify_logical_source(scanner, input, valid);
+  }
+  if (
+    input->lexer.lookahead == '#' &&
+    (valid[COMMENT_BOUNDARY] || valid[TRAILING_COMMENT_BOUNDARY])
+  ) {
+    return classify_comment_boundary(&input->lexer, valid);
   }
   static const struct LexicalPunctuation reserved_punctuation[] = {
     {'{', LEFT_BRACE},
@@ -8772,7 +8783,9 @@ static bool accept_classified_source(
   bool accepted = true;
   note_here_document_word(scanner, input, symbol);
   note_lone_word(scanner, symbol, valid);
-  if (is_arithmetic_context(symbol)) {
+  if (symbol == COMMENT_BOUNDARY || symbol == TRAILING_COMMENT_BOUNDARY) {
+    accepted = source_context_commit(scanner, symbol);
+  } else if (is_arithmetic_context(symbol)) {
     accepted =
       source_context_pop(scanner) && source_context_push(scanner, symbol);
   } else if (

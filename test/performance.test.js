@@ -17,6 +17,7 @@ const warmupSamples = 1;
 const ordinaryDurationLimitMs = 1000;
 const maximumDurationMultiplier = 8;
 const scalingSlackMs = 100;
+const recoveryBlankCount = 4096;
 
 function medianDurations(source, edits = [], mode = "valid") {
   const arguments_ = [
@@ -77,12 +78,26 @@ for (const { name, source, edits } of editingWorkloads()) {
     );
   });
 }
-for (const { name, units, source } of scalingWorkloads) {
+const scalingCases = [
+  ...scalingWorkloads.map((workload) => ({ ...workload, mode: "valid" })),
+  ...[
+    ["comment", "# printf COMMENT"],
+    ["command", "echo AFTER"],
+  ].map(([kind, tail]) => ({
+    name: `recovery blanks before ${kind}`,
+    units: recoveryBlankCount,
+    source: (count) => `)${" ".repeat(count)}${tail}\n`,
+    mode: "recovery",
+  })),
+];
+for (const { name, units, source, mode } of scalingCases) {
   test(`dash: ${name} stays within the growth budget`, (context) => {
     const durations = scaleFactors.map(
       (factor) =>
         medianDurations(
           writeSource(`${name}-${factor}`, source(units * factor)),
+          [],
+          mode,
         )[0],
     );
     context.diagnostic(`${name}: ${durations.join(" / ")}ms`);

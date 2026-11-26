@@ -1713,6 +1713,101 @@ test_recovery_emits_newlines_without_reclassifying_continuations(void) {
 }
 
 static void
+test_recovery_comment_boundaries_preserve_context_across_serialization(void) {
+  const int32_t input[] = {'#', ' ', 'x', '\\', '\n', '\\', '\n', 'x'};
+  const struct {
+    bool recovery;
+    enum TokenType symbol;
+    size_t length;
+  } expected[] = {
+    {true, COMMENT_BOUNDARY, 0},
+    {false, COMMENT_BOUNDARY, 0},
+    {false, COMMENT_START, 0},
+    {true, COMMENT_TEXT_BEGIN_PIECE, 3},
+    {true, COMMENT_TEXT_BEGIN_PIECE, 1},
+    {true, LOGICAL_NEWLINE_BEGIN, 0},
+    {true, LOGICAL_NEWLINE_BEGIN_CHARACTER, 1},
+    {true, SOURCE_BEGIN, 0},
+    {true, LINE_CONTINUATION, 1},
+    {true, REMOVED_NEWLINE, 1},
+    {true, WORD_INITIAL_LITERAL_BEGIN, 0},
+    {true, WORD_INITIAL_LITERAL_BEGIN_WHOLE, 1},
+  };
+  struct Scanner scanner = {0};
+  size_t offset = 0;
+  for (size_t index = 0; index < ARRAY_LENGTH(expected); index += 1) {
+    bool valid[TOKEN_COUNT];
+    for (size_t token = 0; token < TOKEN_COUNT; token += 1) {
+      valid[token] = expected[index].recovery;
+    }
+    valid[expected[index].symbol] = true;
+    struct MockLexer lexer;
+    init_mock_lexer(&lexer, input + offset, ARRAY_LENGTH(input) - offset);
+    assert(test_state_scan(&scanner, &lexer.lexer, valid));
+    assert(lexer.lexer.result_symbol == expected[index].symbol);
+    assert(lexer.mark == expected[index].length);
+    offset += lexer.mark;
+    char state[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
+    unsigned length = snapshot_scanner(&scanner, state);
+    test_state_deserialize(&scanner, state, length);
+    assert_scanner_matches_snapshot(&scanner, state, length);
+    if (index <= 2) {
+      assert(scanner.context_count == 1);
+      assert(top_context_opener(&scanner) == COMMENT_START);
+      assert(top_context(&scanner)->count == 1);
+    }
+    if (index == 0) {
+      init_mock_lexer(&lexer, input, ARRAY_LENGTH(input));
+      assert(!test_state_scan(&scanner, &lexer.lexer, valid));
+      assert_scanner_matches_snapshot(&scanner, state, length);
+    }
+  }
+  assert(offset == ARRAY_LENGTH(input));
+  assert(!scanner.emission.active);
+  assert(scanner.context_count == 0);
+  assert(!scanner.source.stages[0].disabled);
+  clear_scanner(&scanner);
+}
+
+static void test_recovery_hash_uses_the_innermost_source_context(void) {
+  const int32_t input[] = {'#', 'x', '}'};
+  const struct {
+    enum TokenType opener;
+    enum TokenType expected;
+  } cases[] = {
+    {TOKEN_COUNT, TRAILING_COMMENT_BOUNDARY},
+    {COMMAND_OPEN, TRAILING_COMMENT_BOUNDARY},
+    {BACKQUOTE_START, TRAILING_COMMENT_BOUNDARY},
+    {DOUBLE_QUOTED_BACKQUOTE_START, TRAILING_COMMENT_BOUNDARY},
+    {SQ_OPEN, SINGLE_QUOTE_CONTENT_BEGIN},
+    {DQ_OPEN, DOUBLE_QUOTE_TEXT_BEGIN},
+    {DOLLAR_SQ_OPEN, DOLLAR_SINGLE_QUOTE_TEXT_BEGIN},
+    {PARAMETER_OPEN, PARAMETER_LENGTH_OPERATOR_BEGIN},
+    {ARITHMETIC_LEFT_PARENTHESIS, TOKEN_COUNT},
+    {ARITHMETIC_SOURCE_LEFT_PARENTHESIS, TOKEN_COUNT},
+  };
+  bool valid[TOKEN_COUNT];
+  for (size_t token = 0; token < TOKEN_COUNT; token += 1) valid[token] = true;
+  for (size_t index = 0; index < ARRAY_LENGTH(cases); index += 1) {
+    struct Scanner scanner = {0};
+    assert(scanner_source_ready(&scanner));
+    if (cases[index].opener != TOKEN_COUNT) {
+      assert(source_context_push(&scanner, DQ_OPEN));
+      assert(source_context_push(&scanner, cases[index].opener));
+    }
+    struct MockLexer lexer;
+    init_mock_lexer(&lexer, input, ARRAY_LENGTH(input));
+    bool accepted = test_state_scan(&scanner, &lexer.lexer, valid);
+    assert(accepted == (cases[index].expected != TOKEN_COUNT));
+    if (accepted) {
+      assert(lexer.lexer.result_symbol == cases[index].expected);
+      assert(lexer.mark == 0);
+    }
+    clear_scanner(&scanner);
+  }
+}
+
+static void
 test_recovery_preserves_reserved_and_punctuation_token_identity(void) {
   const struct {
     int32_t source[8];
@@ -5038,6 +5133,8 @@ int main(void) {
   test_here_document_end_restores_its_source_and_serialized_depth();
   test_disabled_and_rejected_recovery_scans_preserve_state();
   test_recovery_emits_newlines_without_reclassifying_continuations();
+  test_recovery_comment_boundaries_preserve_context_across_serialization();
+  test_recovery_hash_uses_the_innermost_source_context();
   test_recovery_preserves_reserved_and_punctuation_token_identity();
   test_recovery_parameter_escapes_leave_the_closing_brace_available();
   test_parenthesis_recovery_defers_substitution_state_to_grammar();
