@@ -37,9 +37,16 @@
 (comment_text) @comment
 
 [
-  (arithmetic_number)
+  (arithmetic_number
+    !prefix)
   (io_number)
 ] @number
+
+(arithmetic_number
+  [
+    (literal_prefix)
+    (number_digits)
+  ] @number)
 
 [
   (arithmetic_variable)
@@ -59,15 +66,25 @@
   (elif_keyword)
   (else_keyword)
   (fi_keyword)
-  (for_keyword)
-  (in_keyword)
-  (do_keyword)
-  (done_keyword)
   (case_keyword)
   (esac_keyword)
+] @keyword.conditional
+
+[
+  (for_keyword)
+  (do_keyword)
+  (done_keyword)
   (while_keyword)
   (until_keyword)
-] @keyword
+] @keyword.repeat
+
+(case_clause
+  in: (in
+    (in_keyword) @keyword.conditional))
+
+(for_clause
+  in: (in
+    (in_keyword) @keyword.repeat))
 
 [
   (arithmetic_operator)

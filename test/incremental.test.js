@@ -28,6 +28,18 @@ test("NUL removal preserves incremental CSTs across source contexts", () => {
 });
 
 for (const [name, source, removed, inserted] of [
+  [
+    "last command before a continuation",
+    ": $(first\nlast\\\n\n)\n",
+    "first\n",
+    "",
+  ],
+  [
+    "last backquoted command before NUL",
+    ": `first\nlast\0\n`\n",
+    "first\n",
+    "",
+  ],
   ["here delimiter", "cat <<E\nbody\nE\n", "E", "END"],
   ["here quote", "cat <<E\n$v\nE\n", "<<E", "<<'E'"],
   ["here terminator", "cat <<E\nbody\nE\n", "body\nE", "body"],
@@ -57,6 +69,12 @@ for (const [name, source, removed, inserted] of [
   ],
   ["here continuation", "cat <<E\nE\n", "\nE", "\nE\\\n"],
   ["here nested", "cat <<E\n$(printf x)\nE\n", "x", "'a\nE\nb'"],
+  [
+    "bracket lookahead resumes the here-document after a nested delimiter line",
+    `cat <<E\n\${v#[$(printf '%s' '\nX\n')]}\nE\n`,
+    "\nX\n",
+    "\nE\n",
+  ],
   ["here empty delimiter", "cat <<E\nbody\nE\n", "<<E", "<<''"],
   ["here literal command", "cat <<'$(if)'\nbody\n$(if)\n", "if", "a|"],
   ["here EOF backslash", "cat <<E", "E", "E\\"],

@@ -157,9 +157,7 @@ static inline bool source_cursor_init(
 ) {
   memset(cursor, 0, sizeof(*cursor));
   if (
-    count > (SOURCE_STATE_CAPACITY - 2) / 2 ||
-    count > SIZE_MAX / sizeof(*stages) ||
-    (count > 0 && stages == NULL)
+    count > (SOURCE_STATE_CAPACITY - 2) / 2 || (count > 0 && stages == NULL)
   ) {
     return false;
   }
@@ -351,7 +349,7 @@ static inline bool source_feed_stage(
       stage->kind == SOURCE_BACKQUOTE_DECODE &&
       (character.value == '\\' ||
         character.value == '$' ||
-        character.value == 96 ||
+        character.value == '`' ||
         (stage->quoted && character.value == '"'))
     ) {
       character.origin.start = pending.origin.start;
@@ -365,7 +363,7 @@ static inline bool source_feed_stage(
     stage->has_pending = true;
     return true;
   }
-  if (stage->kind == SOURCE_BACKQUOTE_DECODE && character.value == 96) {
+  if (stage->kind == SOURCE_BACKQUOTE_DECODE && character.value == '`') {
     character.boundary_stage = index;
   }
   return source_feed_stage(cursor, index + 1, character);

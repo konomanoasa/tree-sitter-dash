@@ -24,6 +24,12 @@ export const scalingWorkloads = [
     source: (count) => `cat <<'a\na\nb'\n${"a\n".repeat(count)}a\na\nb\n`,
   },
   {
+    name: "multiline delimiter partial matches inside a bracket substitution",
+    units: 1_024,
+    source: (count) =>
+      `: [$(cat <<'a\na\nb'\n${"a\n".repeat(count)}a\na\nb\n)]\n`,
+  },
+  {
     name: "retained quoted body",
     units: 1_024,
     source: (count) =>

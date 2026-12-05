@@ -319,11 +319,14 @@ const arithmeticExpansion = ($, start, sourceStart) =>
 const separatorOperatorLayout = ($, operator) =>
   seq(operator, optional(field("linebreak", $.linebreak)));
 
-const newlineListElements = ($) => [
-  $.here_document_sequence,
+const layoutLineElements = ($) => [
   $._layout_newline,
   $._blank_line,
   $._comment_line,
+];
+const newlineListElements = ($) => [
+  $.here_document_sequence,
+  ...layoutLineElements($),
 ];
 const ledNewlineList = ($, lead) =>
   prec.right(seq(lead, repeat(choice(...newlineListElements($)))));
@@ -403,6 +406,33 @@ const completeCommandsTail = ($) =>
     optional($._free_trailing_layout),
   );
 
+const completeCommandTerminator = ($, leadingLayout = true) =>
+  seq(
+    ...(leadingLayout ? [optional($._horizontal_layout)] : []),
+    choice(
+      field("terminator", $.separator_op),
+      field(
+        "remainder",
+        alias($._backquote_parenthesis_remainder, $.backquote_remainder),
+      ),
+    ),
+  );
+
+// Only an initial command without a terminator includes removed source at the
+// term boundary in its own range.
+const initialCompleteCommand = (
+  $,
+  unterminated = $._unterminated_complete_command,
+  terminated = $._terminated_complete_command,
+) =>
+  choice(
+    field("command", alias(unterminated, $.complete_command)),
+    seq(
+      field("command", alias(terminated, $.complete_command)),
+      optional($._term_boundary),
+    ),
+  );
+
 const completeCommandContinuation = ($) =>
   seq(
     choice(
@@ -415,6 +445,14 @@ const completeCommandContinuation = ($) =>
     ),
     optional($._horizontal_layout),
     field("command", $.complete_command),
+  );
+
+const completeCommands = ($, initial) =>
+  seq(
+    initial,
+    optional(
+      seq(repeat1(completeCommandContinuation($)), optional($._term_boundary)),
+    ),
   );
 
 const linebreakLedCommandsBody = ($) =>
@@ -597,7 +635,7 @@ const ifClause = ($) =>
 
 const loopClause = ($, header) => seq(header, field("body", $.do_group));
 
-const separatedForHeader = ($, leadingLayout) =>
+const separatedForHeader = ($, leadingLayout, newlineSeparator) =>
   seq(
     choice(
       seq(
@@ -607,10 +645,7 @@ const separatedForHeader = ($, leadingLayout) =>
           alias($._sequential_operator_separator, $.sequential_sep),
         ),
       ),
-      field(
-        "separator",
-        alias($._sequential_newline_separator, $.sequential_sep),
-      ),
+      field("separator", alias(newlineSeparator, $.sequential_sep)),
     ),
     optional($._horizontal_layout),
   );
@@ -618,12 +653,16 @@ const separatedForHeader = ($, leadingLayout) =>
 const forHeaderTail = ($) =>
   choice(
     $._horizontal_layout,
-    separatedForHeader($, $._linebreak_layout),
+    separatedForHeader($, $._linebreak_layout, $._sequential_newline_separator),
     seq(
       $._linebreak_layout,
       field("in", $.in),
       optional(seq($._horizontal_layout, field("words", $.wordlist))),
-      separatedForHeader($, $._horizontal_layout),
+      separatedForHeader(
+        $,
+        $._horizontal_layout,
+        $._word_list_newline_separator,
+      ),
     ),
   );
 
@@ -694,17 +733,6 @@ const retainedCommandRules = (kind) => {
       optional($._horizontal_layout),
       field("and_or", $.and_or),
     );
-  const terminator = ($, leading = true) =>
-    seq(
-      ...(leading ? [optional($._horizontal_layout)] : []),
-      choice(
-        field("terminator", $.separator_op),
-        field(
-          "remainder",
-          alias($._backquote_parenthesis_remainder, $.backquote_remainder),
-        ),
-      ),
-    );
   const commandsTail = ($) =>
     seq(
       node($, "complete_commands"),
@@ -765,26 +793,28 @@ const retainedCommandRules = (kind) => {
         listTail($),
         listTail($, false),
       ),
-    [name("complete_command")]: ($) =>
+    [name("unterminated_complete_command")]: ($) =>
+      seq(field("body", node($, "list")), optional($._term_boundary)),
+    [name("terminated_complete_command")]: ($) =>
       choice(
-        seq(
-          field("body", node($, "list")),
-          optional(choice(terminator($), $._term_boundary)),
-        ),
-        terminator($, false),
+        seq(field("body", node($, "list")), completeCommandTerminator($)),
+        completeCommandTerminator($, false),
       ),
     [name("complete_commands")]: ($) =>
-      seq(
-        headOrTail(
-          field("command", node($, "complete_command")),
-          completeCommandContinuation($),
+      completeCommands(
+        $,
+        choice(
+          initialCompleteCommand(
+            $,
+            $[name("unterminated_complete_command")],
+            $[name("terminated_complete_command")],
+          ),
           seq(
             field("separator", $.newline_list),
             optional($._horizontal_layout),
-            field("command", $.complete_command),
+            initialCompleteCommand($),
           ),
         ),
-        optional($._term_boundary),
       ),
     [name("body")]: ($) =>
       prec.left(
@@ -931,19 +961,25 @@ export default grammar({
   externals: ($) => tokens.map(({ name }) => $[name]),
 
   conflicts: ($) => [
-    ...retainedCommandKinds.flatMap((kind) => [
-      ...["list", "complete_commands", "complete_command"].map((part) => [
-        $[`_retained_${kind}_${part}`],
-      ]),
-      [$[`_retained_${kind}_list`], $[`_retained_${kind}_complete_command`]],
-      [$[`_retained_${kind}_complete_commands`], $.linebreak],
-    ]),
+    ...retainedCommandKinds.flatMap((kind) => {
+      const list = $[`_retained_${kind}_list`];
+      const commands = $[`_retained_${kind}_complete_commands`];
+      const terminated = $[`_retained_${kind}_terminated_complete_command`];
+      return [
+        [list],
+        [commands],
+        [$[`_retained_${kind}_unterminated_complete_command`], terminated],
+        [list, terminated],
+        [commands, $.linebreak],
+      ];
+    }),
     [$.list],
     [$.term],
     [$.compound_list],
     [$.complete_commands],
     [$._sequential_newline_separator, $.linebreak],
     [$.case_list],
+    [$._unterminated_complete_command, $._terminated_complete_command],
     [$.complete_command],
   ],
 
@@ -1025,35 +1061,14 @@ export default grammar({
     _arithmetic_assignment_operator_lexeme: ($) =>
       lexical($, $._arithmetic_assignment_operator_begin),
 
-    complete_commands: ($) =>
-      seq(
-        field("command", $.complete_command),
-        repeat(completeCommandContinuation($)),
-        optional($._term_boundary),
-      ),
+    complete_commands: ($) => completeCommands($, initialCompleteCommand($)),
 
+    _unterminated_complete_command: ($) =>
+      seq(field("body", $.list), optional($._term_boundary)),
+    _terminated_complete_command: ($) =>
+      seq(field("body", $.list), completeCommandTerminator($)),
     complete_command: ($) =>
-      seq(
-        field("body", $.list),
-        optional(
-          choice(
-            seq(
-              optional($._horizontal_layout),
-              choice(
-                field(
-                  "remainder",
-                  alias(
-                    $._backquote_parenthesis_remainder,
-                    $.backquote_remainder,
-                  ),
-                ),
-                field("terminator", $.separator_op),
-              ),
-            ),
-            $._term_boundary,
-          ),
-        ),
-      ),
+      seq(field("body", $.list), optional(completeCommandTerminator($))),
 
     list: ($) =>
       seq(
@@ -1140,6 +1155,10 @@ export default grammar({
       separatorOperatorLayout($, physical($, $._punct_semicolon, ";")),
 
     _sequential_newline_separator: ($) => field("newlines", $.newline_list),
+
+    // dash leaves pending here-documents unread at the newline ending a word list.
+    _word_list_newline_separator: ($) =>
+      field("newlines", alias($._layout_led_newline_list, $.newline_list)),
 
     term: ($) =>
       seq(
@@ -2150,6 +2169,8 @@ export default grammar({
         $._arithmetic_expansion_end,
       ),
 
+    literal_prefix: ($) => lexical($, $._literal_prefix_begin),
+    number_digits: ($) => lexical($, $._number_digits_begin),
     arithmetic_expansion: ($) =>
       arithmeticExpansion(
         $,
@@ -2197,10 +2218,7 @@ export default grammar({
     arithmetic_assignment_expression: ($) =>
       prec.right(
         seq(
-          field(
-            "left",
-            choice($.arithmetic_variable, $.parenthesized_arithmetic),
-          ),
+          field("left", $.arithmetic_variable),
           $._arithmetic_assignment_operator_segment,
           optional($._arithmetic_layout),
           field(
@@ -2260,7 +2278,11 @@ export default grammar({
     parenthesized_arithmetic: ($) =>
       parenthesizedArithmetic($, $._arithmetic_assignment_expression),
 
-    arithmetic_number: ($) => lexical($, $._arithmetic_number_begin),
+    arithmetic_number: ($) =>
+      choice(
+        lexical($, $._arithmetic_number_begin),
+        seq(field("prefix", $.literal_prefix), $.number_digits),
+      ),
     arithmetic_variable: ($) => lexical($, $._arithmetic_variable_begin),
     arithmetic_source_fragment: ($) =>
       lexical($, $._arithmetic_source_fragment_begin),
@@ -2305,6 +2327,9 @@ export default grammar({
         $,
         alias($._separator_here_document_sequence, $.here_document_sequence),
       ),
+
+    _layout_led_newline_list: ($) =>
+      ledNewlineList($, choice(...layoutLineElements($))),
 
     linebreak: ($) => $.newline_list,
 

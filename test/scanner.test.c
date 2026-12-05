@@ -1178,7 +1178,8 @@ static void test_delimiter_source_views_preserve_quotedness_and_bytes(void) {
       read_here_document_delimiter(
         &fixture.lookahead.lexer,
         false,
-        &document
+        &document,
+        NULL
       ) == DELIMITER_READ_WORD
     );
     size_t length = strlen(fixtures[index].delimiter);
@@ -3061,30 +3062,48 @@ static void assert_control_escape_bytes(
 }
 
 static void test_control_escape_table(void) {
-  uint8_t value = 0;
   for (int32_t index = 0; index < 26; index += 1) {
     uint8_t control = (uint8_t)(index + 1);
-    assert(defined_control_escape_byte('a' + index, &value));
-    assert(value == control);
     assert_control_escape_bytes('a' + index, &control, 1);
-    assert(defined_control_escape_byte('A' + index, &value));
-    assert(value == control);
     assert_control_escape_bytes('A' + index, &control, 1);
   }
 
-  const int32_t punctuation[] = {'[', '\\', ']', '^', '_', '?'};
-  const uint8_t expected[] = {0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x7f};
-  for (size_t index = 0; index < sizeof(expected); index += 1) {
-    assert(defined_control_escape_byte(punctuation[index], &value));
-    assert(value == expected[index]);
-    assert_control_escape_bytes(punctuation[index], &expected[index], 1);
-  }
-
-  const int32_t unspecified[] = {'@', '`', '{'};
-  const uint8_t fallback[] = {0x00, 0x00, 0x1b};
-  for (size_t index = 0; index < sizeof(fallback); index += 1) {
-    assert(!defined_control_escape_byte(unspecified[index], &value));
-    assert_control_escape_bytes(unspecified[index], &fallback[index], 1);
+  const int32_t operands[] = {
+    '\t',
+    '\n',
+    ' ',
+    '!',
+    '0',
+    '?',
+    '@',
+    '[',
+    '\\',
+    ']',
+    '^',
+    '_',
+    '`',
+    '{',
+    0x7f
+  };
+  const uint8_t expected[] = {
+    0x49,
+    0x4a,
+    0x60,
+    0x61,
+    0x70,
+    0x7f,
+    0x00,
+    0x1b,
+    0x1c,
+    0x1d,
+    0x1e,
+    0x1f,
+    0x00,
+    0x1b,
+    0x1f
+  };
+  for (size_t index = 0; index < ARRAY_LENGTH(operands); index += 1) {
+    assert_control_escape_bytes(operands[index], &expected[index], 1);
   }
 
   const uint8_t masked_two_byte[] = {0x03, 0xbf};
@@ -3674,15 +3693,19 @@ static void test_delimiter_scan_resource_rollback(void) {
 
 #ifdef TREE_SITTER_REUSE_ALLOCATOR
 static void test_delimiter_allocation_failures_preserve_state(void) {
-  const char delimiter[] = "$((1))"
+  const char spelling[] = "$((1))'a\\\nb'\\\n$'c\\\nd'"
+                          "abcdefghijklmnopqrstuvwxyz"
+                          "abcdefghijklmnopqrstuvwxyz"
+                          "abcdefghijklmnopqrstuvwxyz";
+  const char delimiter[] = "$((1))a\\\nbc\\\nd"
                            "abcdefghijklmnopqrstuvwxyz"
                            "abcdefghijklmnopqrstuvwxyz"
                            "abcdefghijklmnopqrstuvwxyz";
-  int32_t input[sizeof(delimiter)];
-  for (size_t index = 0; index + 1 < sizeof(delimiter); index += 1) {
-    input[index] = (unsigned char)delimiter[index];
+  int32_t input[sizeof(spelling)];
+  for (size_t index = 0; index + 1 < sizeof(spelling); index += 1) {
+    input[index] = (unsigned char)spelling[index];
   }
-  input[sizeof(delimiter) - 1] = '\n';
+  input[sizeof(spelling) - 1] = '\n';
   bool valid_symbols[TOKEN_COUNT] = {false};
   valid_symbols[HERE_END_STRIP_BEGIN] = true;
   size_t allocation_count = 0;
@@ -3704,7 +3727,8 @@ static void test_delimiter_allocation_failures_preserve_state(void) {
       assert(accepted);
       assert(mock.lexer.result_symbol == HERE_END_STRIP_BEGIN);
       assert(scanner.pending_count == 1);
-      assert_document(&scanner.pending_documents[0], delimiter, false, true);
+      assert_document(&scanner.pending_documents[0], delimiter, true, true);
+      assert(scanner.emission.quotes.count == 4);
     } else {
       assert(reuse_allocation_calls >= reuse_fail_allocation_call);
       reuse_fail_allocation_call = 0;
@@ -4846,17 +4870,16 @@ static void test_embedded_here_document_read_failures_terminate(void) {
   for (size_t failure = 0; failure <= allocation_count; failure += 1) {
     struct SourceStage stage = source_stage(SOURCE_REMOVE_CONTINUATIONS);
     struct SourceFixture fixture;
-    init_source_fixture(&fixture, "body\nEND\ntail", &stage, 1);
-    struct EmbeddedSkip skip = {0};
-    assert(append_document(
-      &skip.pending,
-      &skip.pending_count,
-      make_document("END", false, false)
-    ));
+    init_source_fixture(
+      &fixture,
+      "cat <<END\n$(echo '\nEND\n')\nEND\n)tail",
+      &stage,
+      1
+    );
     size_t first_allocation = reuse_allocation_calls;
     if (failure > 0) reuse_fail_allocation_call = first_allocation + failure;
     enum ArithmeticValidation result =
-      skip_embedded_here_document_bodies(NULL, &fixture.lookahead.lexer, &skip);
+      skip_embedded_construct(NULL, &fixture.lookahead.lexer, ')');
     reuse_fail_allocation_call = 0;
     if (failure == 0) {
       allocation_count = reuse_allocation_calls - first_allocation;
@@ -4867,8 +4890,6 @@ static void test_embedded_here_document_read_failures_terminate(void) {
       assert(result == ARITHMETIC_VALIDATION_RESOURCE_FAILURE);
       assert(fixture.native.failed);
     }
-    assert(skip.pending_count == 0);
-    clear_embedded_skip(&skip);
     clear_source_fixture(&fixture);
     assert(reuse_live_allocations == 0);
   }

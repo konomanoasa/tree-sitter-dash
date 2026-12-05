@@ -4,7 +4,6 @@ const continuationType = "line_continuation";
 
 const lexicalTypes = new Set([
   "and_if",
-  "arithmetic_number",
   "arithmetic_operator",
   "arithmetic_source_fragment",
   "arithmetic_variable",
@@ -31,7 +30,9 @@ const lexicalTypes = new Set([
   "lessand",
   "lessgreat",
   "literal",
+  "literal_prefix",
   "name",
+  "number_digits",
   "or_if",
   "parameter_length_operator",
   "parameter_pattern_operator",
@@ -163,6 +164,14 @@ function assertCstSourceContract(output, source) {
         !isContinuation(parent.entry),
         `continuation has a child: ${entry.line}`,
       );
+      if (parent.type === "arithmetic_number") {
+        assert.ok(
+          type === continuationType ||
+            type === "literal_prefix" ||
+            type === "number_digits",
+          `unexpected arithmetic number child: ${entry.line}`,
+        );
+      }
       if (lexicalTypes.has(parent.type) || parent.type.endsWith("_keyword")) {
         assert.equal(
           type,

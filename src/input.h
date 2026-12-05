@@ -6,6 +6,11 @@
 
 #define SOURCE_BACKQUOTE_BOUNDARY INT32_C(0x110000)
 
+struct InputBoundary {
+  enum SourceResult (*read)(void *, size_t);
+  void *payload;
+};
+
 struct NativeInput {
   TSLexer *lexer;
   int32_t *characters;
@@ -26,7 +31,7 @@ struct LogicalLexer {
   enum SourceResult result;
   size_t consumed;
   size_t mark;
-  bool bounded;
+  struct InputBoundary boundary;
 };
 
 struct LogicalPosition {
@@ -80,9 +85,9 @@ static enum SourceResult logical_read(void *payload, int32_t *value) {
   if (native->failed) {
     return SOURCE_FAILURE;
   }
-  if (input->bounded && native->boundary != NULL) {
+  if (input->boundary.read != NULL) {
     enum SourceResult result =
-      native->boundary(native->boundary_payload, input->read_position);
+      input->boundary.read(input->boundary.payload, input->read_position);
     if (result != SOURCE_CHARACTER) {
       native->failed = result == SOURCE_FAILURE;
       return result;
@@ -167,7 +172,7 @@ static inline bool logical_init_at(
   struct NativeInput *native,
   const struct SourceSnapshot *snapshot,
   size_t base,
-  bool bounded
+  struct InputBoundary boundary
 ) {
   *input = (struct LogicalLexer){
     .lexer = *native->lexer,
@@ -176,7 +181,7 @@ static inline bool logical_init_at(
     .base = base,
     .consumed = base,
     .mark = base,
-    .bounded = bounded,
+    .boundary = boundary,
   };
   input->lexer.advance = logical_advance;
   input->lexer.mark_end = logical_mark_end;
@@ -196,16 +201,21 @@ static inline bool logical_init(
   struct NativeInput *native,
   const struct SourceSnapshot *snapshot
 ) {
-  return logical_init_at(input, native, snapshot, 0, true);
+  struct InputBoundary boundary = {
+    .read = native->boundary,
+    .payload = native->boundary_payload,
+  };
+  return logical_init_at(input, native, snapshot, 0, boundary);
 }
 
-static inline bool logical_fork(
+static inline bool logical_fork_with_boundary(
   struct LogicalLexer *fork,
   const struct LogicalLexer *parent,
   size_t raw_cut,
   size_t inherited_stage_count,
   const struct SourceStage *suffix,
-  size_t suffix_count
+  size_t suffix_count,
+  struct InputBoundary boundary
 ) {
   if (fork == parent) {
     return false;
@@ -255,9 +265,28 @@ static inline bool logical_fork(
   snapshot.stages = stages;
   snapshot.stage_count = count;
   bool result =
-    logical_init_at(fork, parent->native, &snapshot, raw_cut, parent->bounded);
+    logical_init_at(fork, parent->native, &snapshot, raw_cut, boundary);
   source_snapshot_clear(&snapshot);
   return result;
+}
+
+static inline bool logical_fork(
+  struct LogicalLexer *fork,
+  const struct LogicalLexer *parent,
+  size_t raw_cut,
+  size_t inherited_stage_count,
+  const struct SourceStage *suffix,
+  size_t suffix_count
+) {
+  return logical_fork_with_boundary(
+    fork,
+    parent,
+    raw_cut,
+    inherited_stage_count,
+    suffix,
+    suffix_count,
+    parent->boundary
+  );
 }
 
 static inline bool logical_replace_view(

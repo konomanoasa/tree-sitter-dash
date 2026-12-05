@@ -251,3 +251,38 @@ a closing parenthesis that ends a group does not pair with the final one
 : $((1)+(2))
 
 ------------------
+==================
+Arithmetic numbers expose radix prefixes
+==================
+: $((0xff + 0XFE + 077))
+
+------------------
+
+(program
+  (complete_commands
+    (complete_command
+      (list
+        (and_or
+          (pipeline
+            (pipe_sequence
+              (command
+                (simple_command
+                  (cmd_name
+                    (word
+                      (literal)))
+                  (cmd_suffix
+                    (word
+                      (arithmetic_expansion
+                        (arithmetic_binary_expression
+                          (arithmetic_binary_expression
+                            (arithmetic_number
+                              (literal_prefix)
+                              (number_digits))
+                            (arithmetic_operator)
+                            (arithmetic_number
+                              (literal_prefix)
+                              (number_digits)))
+                          (arithmetic_operator)
+                          (arithmetic_number)))))))))))))
+  (linebreak
+    (newline_list)))

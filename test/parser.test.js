@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasRecovery, sourceNodes } from "./support/cst.js";
+import {
+  assertCstOutputsEqual,
+  hasRecovery,
+  sourceNodes,
+} from "./support/cst.js";
 import {
   assertIncrementalEqualsFresh,
   parseValidCst,
@@ -133,6 +137,73 @@ test("edits across a static command and function boundary agree with fresh parsi
         source,
       );
     }
+  }
+});
+
+test("brace, conditional and loop closers require a separator after compound redirections", () => {
+  for (const [before, after] of [
+    ["{ (:) >f", " }"],
+    ["{ f() (:) 2>&1", " }"],
+    ["if (:) >f", " then :; fi"],
+    ["if :; then { :; } >f", " elif :; then :; fi"],
+    ["if :; then (:) >f", " else :; fi"],
+    ["if :; then (:) >f", " fi"],
+    ["while (:) >f", " do :; done"],
+    ["for x do (:) >f 2>&1", " done"],
+    [": `{ (:) >f", " } `"],
+    ["{ (:) <<E", " }\nE\n"],
+  ]) {
+    const tail = `${after}\necho AFTER\n`;
+    const damagedText = before + tail;
+    const damaged = writeSource("redirect-missing-separator", damagedText);
+    const valid = writeSource("redirect-with-separator", `${before};${tail}`);
+    const byte = Buffer.byteLength(before);
+    const damage = { byte, deleteBytes: 1, insert: "" };
+    const repair = { byte, deleteBytes: 0, insert: ";" };
+    const fresh = runParse({ source: damaged, mode: "recovery" });
+    assert.equal(fresh.recovery, true, damagedText);
+    const nodes = sourceNodes(fresh.output, damagedText);
+    assert.ok(
+      nodes.some(({ type, end }) => type === "redirect_list" && end === byte),
+      damagedText,
+    );
+    assert.ok(
+      nodes.some(
+        ({ type, text }) => type === "simple_command" && text === "echo AFTER",
+      ) &&
+        nodes.every(
+          ({ type, end }) =>
+            type !== "ERROR" || end <= byte + Buffer.byteLength(after),
+        ),
+      damagedText,
+    );
+    const incremental = runParse({
+      source: valid,
+      edits: [damage],
+      expectedSource: damaged,
+      mode: "recovery",
+    });
+    assertCstOutputsEqual(damagedText, incremental, fresh);
+    assertIncrementalEqualsFresh(damaged, valid, damagedText, repair);
+  }
+});
+
+test("compound redirections preserve case, operator and input boundaries", () => {
+  for (const source of [
+    "{ (:) }",
+    "if f() (:) then :; fi",
+    "{ (:) >f\n}",
+    "{ (:) >f # comment\n}",
+    "{ (:) >f & }",
+    "if (:) >then; then :; fi",
+    "case x in x) (:) >f esac",
+    "case x in x) (:) >f es\\\nac",
+    "case x in x) f() (:) >f;; esac",
+    ": $( (:) >f)",
+    ": `(:) >f extra tail`",
+    "(:) >f",
+  ]) {
+    parseValidCst(writeSource("compound-redirect-boundary", source));
   }
 });
 

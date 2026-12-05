@@ -2560,6 +2560,238 @@ backquote remainder: in cannot begin a legacy command
 
 
 ==================
+backquote remainder: a closer of an enclosing compound command follows a nested compound command
+:cst
+==================
+: `( { if (a) then case x in x) (b) ;; esac fi } )`
+
+------------------
+
+0:0  - 1:0    program
+0:0  - 0:51     commands: complete_commands
+0:0  - 0:51       command: complete_command
+0:0  - 0:51         body: list
+0:0  - 0:51           and_or: and_or
+0:0  - 0:51             pipeline: pipeline
+0:0  - 0:51               sequence: pipe_sequence
+0:0  - 0:51                 command: command
+0:0  - 0:51                   body: simple_command
+0:0  - 0:1                      name: cmd_name
+0:0  - 0:1                        word
+0:0  - 0:1                          literal `:`
+0:1  - 0:51                     suffix: cmd_suffix
+0:2  - 0:51                       word: word
+0:2  - 0:51                         backquote_substitution
+0:2  - 0:3                            "\`"
+0:3  - 0:50                           body: backquote_substitution_body
+0:3  - 0:50                             complete_commands
+0:3  - 0:50                               command: complete_command
+0:3  - 0:50                                 body: list
+0:3  - 0:50                                   and_or: and_or
+0:3  - 0:50                                     pipeline: pipeline
+0:3  - 0:50                                       sequence: pipe_sequence
+0:3  - 0:50                                         command: command
+0:3  - 0:50                                           body: compound_command
+0:3  - 0:50                                             subshell
+0:3  - 0:4                                                "("
+0:4  - 0:48                                               body: compound_list
+0:5  - 0:48                                                 body: term
+0:5  - 0:48                                                   and_or: and_or
+0:5  - 0:48                                                     pipeline: pipeline
+0:5  - 0:48                                                       sequence: pipe_sequence
+0:5  - 0:48                                                         command: command
+0:5  - 0:48                                                           body: compound_command
+0:5  - 0:48                                                             brace_group
+0:5  - 0:6                                                                "{"
+0:6  - 0:46                                                               body: compound_list
+0:7  - 0:46                                                                 body: term
+0:7  - 0:46                                                                   and_or: and_or
+0:7  - 0:46                                                                     pipeline: pipeline
+0:7  - 0:46                                                                       sequence: pipe_sequence
+0:7  - 0:46                                                                         command: command
+0:7  - 0:46                                                                           body: compound_command
+0:7  - 0:46                                                                             if_clause
+0:7  - 0:9                                                                                if_keyword `if`
+0:9  - 0:13                                                                               condition: compound_list
+0:10 - 0:13                                                                                 body: term
+0:10 - 0:13                                                                                   and_or: and_or
+0:10 - 0:13                                                                                     pipeline: pipeline
+0:10 - 0:13                                                                                       sequence: pipe_sequence
+0:10 - 0:13                                                                                         command: command
+0:10 - 0:13                                                                                           body: compound_command
+0:10 - 0:13                                                                                             subshell
+0:10 - 0:11                                                                                               "("
+0:11 - 0:12                                                                                               body: compound_list
+0:11 - 0:12                                                                                                 body: term
+0:11 - 0:12                                                                                                   and_or: and_or
+0:11 - 0:12                                                                                                     pipeline: pipeline
+0:11 - 0:12                                                                                                       sequence: pipe_sequence
+0:11 - 0:12                                                                                                         command: command
+0:11 - 0:12                                                                                                           body: simple_command
+0:11 - 0:12                                                                                                             name: cmd_name
+0:11 - 0:12                                                                                                               word
+0:11 - 0:12                                                                                                                 literal `a`
+0:12 - 0:13                                                                                               ")"
+0:14 - 0:18                                                                               then_keyword `then`
+0:18 - 0:43                                                                               consequence: compound_list
+0:19 - 0:43                                                                                 body: term
+0:19 - 0:43                                                                                   and_or: and_or
+0:19 - 0:43                                                                                     pipeline: pipeline
+0:19 - 0:43                                                                                       sequence: pipe_sequence
+0:19 - 0:43                                                                                         command: command
+0:19 - 0:43                                                                                           body: compound_command
+0:19 - 0:43                                                                                             case_clause
+0:19 - 0:23                                                                                               case_keyword `case`
+0:24 - 0:25                                                                                               word: word
+0:24 - 0:25                                                                                                 literal `x`
+0:26 - 0:28                                                                                               in: in
+0:26 - 0:28                                                                                                 in_keyword `in`
+0:29 - 0:39                                                                                               items: case_list
+0:29 - 0:39                                                                                                 item: case_item
+0:29 - 0:30                                                                                                   patterns: pattern_list
+0:29 - 0:30                                                                                                     word: word
+0:29 - 0:30                                                                                                       literal `x`
+0:30 - 0:31                                                                                                   ")"
+0:31 - 0:35                                                                                                   body: compound_list
+0:32 - 0:35                                                                                                     body: term
+0:32 - 0:35                                                                                                       and_or: and_or
+0:32 - 0:35                                                                                                         pipeline: pipeline
+0:32 - 0:35                                                                                                           sequence: pipe_sequence
+0:32 - 0:35                                                                                                             command: command
+0:32 - 0:35                                                                                                               body: compound_command
+0:32 - 0:35                                                                                                                 subshell
+0:32 - 0:33                                                                                                                   "("
+0:33 - 0:34                                                                                                                   body: compound_list
+0:33 - 0:34                                                                                                                     body: term
+0:33 - 0:34                                                                                                                       and_or: and_or
+0:33 - 0:34                                                                                                                         pipeline: pipeline
+0:33 - 0:34                                                                                                                           sequence: pipe_sequence
+0:33 - 0:34                                                                                                                             command: command
+0:33 - 0:34                                                                                                                               body: simple_command
+0:33 - 0:34                                                                                                                                 name: cmd_name
+0:33 - 0:34                                                                                                                                   word
+0:33 - 0:34                                                                                                                                     literal `b`
+0:34 - 0:35                                                                                                                   ")"
+0:36 - 0:38                                                                                                   terminator: dsemi `;;`
+0:39 - 0:43                                                                                               esac_keyword `esac`
+0:44 - 0:46                                                                               fi_keyword `fi`
+0:47 - 0:48                                                               "}"
+0:49 - 0:50                                               ")"
+0:50 - 0:51                           "\`"
+0:51 - 1:0      trailing: linebreak
+0:51 - 1:0        newline_list
+0:51 - 1:0          "\n"
+
+==================
+backquote remainder: compound commands ending later case items keep the following commands parsed
+==================
+: `case x in a) ;; b) (c) ;; d) ( ( ( a ) ) ) esac`
+
+------------------
+
+(program
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (backquote_substitution
+                        body: (backquote_substitution_body
+                          (complete_commands
+                            command: (complete_command
+                              body: (list
+                                and_or: (and_or
+                                  pipeline: (pipeline
+                                    sequence: (pipe_sequence
+                                      command: (command
+                                        body: (compound_command
+                                          (case_clause
+                                            (case_keyword)
+                                            word: (word
+                                              (literal))
+                                            in: (in
+                                              (in_keyword))
+                                            items: (case_list_ns
+                                              terminated: (case_list
+                                                item: (case_item
+                                                  patterns: (pattern_list
+                                                    word: (word
+                                                      (literal)))
+                                                  terminator: (dsemi))
+                                                item: (case_item
+                                                  patterns: (pattern_list
+                                                    word: (word
+                                                      (literal)))
+                                                  body: (compound_list
+                                                    body: (term
+                                                      and_or: (and_or
+                                                        pipeline: (pipeline
+                                                          sequence: (pipe_sequence
+                                                            command: (command
+                                                              body: (compound_command
+                                                                (subshell
+                                                                  body: (compound_list
+                                                                    body: (term
+                                                                      and_or: (and_or
+                                                                        pipeline: (pipeline
+                                                                          sequence: (pipe_sequence
+                                                                            command: (command
+                                                                              body: (simple_command
+                                                                                name: (cmd_name
+                                                                                  (word
+                                                                                    (literal))))))))))))))))))
+                                                  terminator: (dsemi)))
+                                              item: (case_item_ns
+                                                patterns: (pattern_list
+                                                  word: (word
+                                                    (literal)))
+                                                body: (compound_list
+                                                  body: (term
+                                                    and_or: (and_or
+                                                      pipeline: (pipeline
+                                                        sequence: (pipe_sequence
+                                                          command: (command
+                                                            body: (compound_command
+                                                              (subshell
+                                                                body: (compound_list
+                                                                  body: (term
+                                                                    and_or: (and_or
+                                                                      pipeline: (pipeline
+                                                                        sequence: (pipe_sequence
+                                                                          command: (command
+                                                                            body: (compound_command
+                                                                              (subshell
+                                                                                body: (compound_list
+                                                                                  body: (term
+                                                                                    and_or: (and_or
+                                                                                      pipeline: (pipeline
+                                                                                        sequence: (pipe_sequence
+                                                                                          command: (command
+                                                                                            body: (compound_command
+                                                                                              (subshell
+                                                                                                body: (compound_list
+                                                                                                  body: (term
+                                                                                                    and_or: (and_or
+                                                                                                      pipeline: (pipeline
+                                                                                                        sequence: (pipe_sequence
+                                                                                                          command: (command
+                                                                                                            body: (simple_command
+                                                                                                              name: (cmd_name
+                                                                                                                (word
+                                                                                                                  (literal))))))))))))))))))))))))))))))))))))
+                                            (esac_keyword))))))))))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
 backquote remainder: a remainder cannot replace an enclosing brace
 :error
 ==================
@@ -2568,6 +2800,14 @@ backquote remainder: a remainder cannot replace an enclosing brace
 ------------------
 
 
+
+==================
+backquote remainder: a brace joined to the extra word cannot close an enclosing brace
+:error
+==================
+: `{ (printf x) "ignored"}`
+
+------------------
 
 ==================
 backquote remainder: ordinary command substitution keeps strict command syntax

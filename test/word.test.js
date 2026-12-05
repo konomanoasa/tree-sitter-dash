@@ -75,6 +75,15 @@ test("legacy remainder boundaries are preserved across enclosing expansion conte
       `cat <<OUT\n${substitution}\nOUT\n`,
     ]) {
       const output = parseValidCst(writeSource("legacy-context", source));
+      if (source.startsWith(": [")) {
+        assert.deepEqual(
+          sourceNodes(output, source)
+            .filter(({ type }) => type === "pattern_bracket_source")
+            .map(({ text }) => text),
+          [`[${substitution}]`],
+          source,
+        );
+      }
       assert.equal(
         parseCst(output).filter(
           (entry) => nodeIdentity(entry).type === "backquote_remainder",
@@ -313,6 +322,10 @@ test("static declaration names retain assignment arguments through quotes, optio
     "'ex'port",
     "\\local",
     "$'ex\\160ort'",
+    "$'ex\\c0ort'",
+    "$'readonly\\0ignored'",
+    "command -p'pppppppp' -- export",
+    "command $'-pp\\x00v' export",
     "command export",
     "command -p -- export",
     "command -- command local",
@@ -329,6 +342,8 @@ test("static declaration names retain assignment arguments through quotes, optio
     "$cmd",
     "command -- -- export",
     "command -v export",
+    "command -ppv export",
+    "$'readonly\\0ignored'x",
   ]) {
     const output = parseValidCst(
       writeSource("ordinary-command", `${name} x=~\n`),
@@ -338,7 +353,16 @@ test("static declaration names retain assignment arguments through quotes, optio
 });
 
 test("bracket contexts distinguish character classes, negation and ordinary punctuation", () => {
-  for (const word of ["[^a]", "[!a]", "[[:alpha:]]", "[[.a.]]", "[[=a=]]"]) {
+  for (const [word, characterClass] of [
+    ["[^a]", ""],
+    ["[!a]", ""],
+    ["[[:alpha:]]", "[:alpha:]"],
+    ["[[:al$(printf p)ha:]]", "[:al$(printf p)ha:]"],
+    [`[[:al\${p:+]}pha:]]`, `[:al\${p:+]}pha:]`],
+    ["[[:alpha\\:]]", ""],
+    ["[[.a.]]", ""],
+    ["[[=a=]]", ""],
+  ]) {
     for (const source of [
       `: ${word}\n`,
       `case x in ${word}) :;; esac\n`,
@@ -346,9 +370,19 @@ test("bracket contexts distinguish character classes, negation and ordinary punc
     ]) {
       const output = parseValidCst(writeSource("pattern-source", source));
       assert.match(output, /pattern_bracket_source/);
-      if (word.includes("alpha"))
-        assert.match(output, /pattern_character_class_source/);
-      else assert.doesNotMatch(output, /pattern_character_class_source/);
+      const nodes = sourceNodes(output, source);
+      assert.deepEqual(
+        nodes
+          .filter(({ type }) => type === "pattern_character_class_source")
+          .map(({ text }) => text),
+        characterClass ? [characterClass] : [],
+        source,
+      );
+      if (characterClass)
+        assert.equal(
+          nodes.find(({ type }) => type === "pattern_bracket_source")?.text,
+          word,
+        );
       if (word[1] === "^" || word[1] === "!")
         assert.match(output, /pattern_bracket_negation_source/);
     }
@@ -604,6 +638,39 @@ test("pending tokens are overwritten by each body until the first parsed substit
       2,
       source,
     );
+  }
+});
+
+test("bracket and class lookahead use the retained token at the first substitution in the pattern", () => {
+  for (const [header, pattern, characterClass] of [
+    ["cat <<E)", "[a$(]"],
+    ["cat <<E)", "[$(a$(printf ])]"],
+    ["cat <<E)", `[\${p:-$(a}]`],
+    ["cat <<E)", "[[:a$((1+$(2))b:]]", "[:a$((1+$(2))b:]"],
+    ["cat <<E)", "[\\`printf a\\`$(printf ])]"],
+    ["cat <<E(", "[$(printf a) && printf ])]"],
+    ["(cat <<E)case\n", "[$(a in a) printf ];; esac)]"],
+    ["(cat <<E)word\n", "[$(case)]"],
+    ["(cat <<E)n=v\n", "[$(case)]"],
+  ]) {
+    const source = `: \`${header}\${v#${pattern}}\nE\n\`\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("retained-pattern", source)),
+      source,
+    );
+    for (const [type, expected] of [
+      ["pattern_bracket_source", [pattern]],
+      [
+        "pattern_character_class_source",
+        characterClass ? [characterClass] : [],
+      ],
+    ]) {
+      assert.deepEqual(
+        nodes.filter((node) => node.type === type).map((node) => node.text),
+        expected,
+        source,
+      );
+    }
   }
 });
 
@@ -1051,6 +1118,16 @@ for (const { name, expression, edit, counts } of [
     counts: [
       ["arithmetic_source", 1, 0],
       ["arithmetic_number", 0, 1],
+    ],
+  },
+  {
+    name: "removing parentheses from an assignment target makes it a variable",
+    expression: "((x))+=2",
+    edit: { byte: 0, deleteBytes: 5, insert: "x" },
+    counts: [
+      ["arithmetic_source", 1, 0],
+      ["arithmetic_assignment_expression", 0, 1],
+      ["parenthesized_arithmetic_source", 2, 0],
     ],
   },
   {

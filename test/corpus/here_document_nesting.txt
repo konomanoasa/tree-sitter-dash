@@ -1300,3 +1300,101 @@ E
           (here_document_end
             (here_document_end_text)))))))
 
+
+==================
+a bracket expression spans a substitution whose for word list newline leaves a here-document pending
+==================
+echo [$(cat <<EOF; for name in a
+do (
+EOF
+echo 1 )
+done)]
+
+------------------
+
+(program
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (pattern_bracket_source
+                        members: (pattern_bracket_members_source
+                          member: (command_substitution
+                            body: (command_substitution_body
+                              (complete_commands
+                                command: (complete_command
+                                  body: (list
+                                    and_or: (and_or
+                                      pipeline: (pipeline
+                                        sequence: (pipe_sequence
+                                          command: (command
+                                            body: (simple_command
+                                              name: (cmd_name
+                                                (word
+                                                  (literal)))
+                                              suffix: (cmd_suffix
+                                                redirect: (io_redirect
+                                                  body: (io_here
+                                                    operator: (dless)
+                                                    end: (here_end
+                                                      word: (here_end_text))))))))))
+                                    separator: (separator_op)
+                                    and_or: (and_or
+                                      pipeline: (pipeline
+                                        sequence: (pipe_sequence
+                                          command: (command
+                                            body: (compound_command
+                                              (for_clause
+                                                (for_keyword)
+                                                name: (name)
+                                                in: (in
+                                                  (in_keyword))
+                                                words: (wordlist
+                                                  word: (word
+                                                    (literal)))
+                                                separator: (sequential_sep
+                                                  newlines: (newline_list))
+                                                body: (do_group
+                                                  (do_keyword)
+                                                  body: (compound_list
+                                                    body: (term
+                                                      and_or: (and_or
+                                                        pipeline: (pipeline
+                                                          sequence: (pipe_sequence
+                                                            command: (command
+                                                              body: (compound_command
+                                                                (subshell
+                                                                  body: (compound_list
+                                                                    leading: (linebreak
+                                                                      (newline_list
+                                                                        (here_document_sequence
+                                                                          line_end: (here_document_line_end)
+                                                                          document: (here_document
+                                                                            end: (here_document_end
+                                                                              (here_document_end_text))))))
+                                                                    body: (term
+                                                                      and_or: (and_or
+                                                                        pipeline: (pipeline
+                                                                          sequence: (pipe_sequence
+                                                                            command: (command
+                                                                              body: (simple_command
+                                                                                name: (cmd_name
+                                                                                  (word
+                                                                                    (literal)))
+                                                                                suffix: (cmd_suffix
+                                                                                  word: (word
+                                                                                    (literal)))))))))))))))))
+                                                    terminator: (separator
+                                                      newlines: (newline_list)))
+                                                  (done_keyword)))))))))))))))))))))))))
+  trailing: (linebreak
+    (newline_list)))

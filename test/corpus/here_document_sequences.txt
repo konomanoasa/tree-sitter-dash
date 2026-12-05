@@ -820,3 +820,170 @@ cat <<-X <<E
 0:12 - 0:13             `\n`
 1:0  - 1:1            document: here_document `\t`
 1:1  - 1:1            document: here_document
+
+==================
+a for word list newline leaves a pending here-document to the next newline
+==================
+cat <<EOF; for name in a b
+do
+body
+EOF
+echo "$name"
+done
+
+------------------
+
+(program
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    redirect: (io_redirect
+                      body: (io_here
+                        operator: (dless)
+                        end: (here_end
+                          word: (here_end_text))))))))))
+        separator: (separator_op)
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (compound_command
+                  (for_clause
+                    (for_keyword)
+                    name: (name)
+                    in: (in
+                      (in_keyword))
+                    words: (wordlist
+                      word: (word
+                        (literal))
+                      word: (word
+                        (literal)))
+                    separator: (sequential_sep
+                      newlines: (newline_list))
+                    body: (do_group
+                      (do_keyword)
+                      body: (compound_list
+                        leading: (linebreak
+                          (newline_list
+                            (here_document_sequence
+                              line_end: (here_document_line_end)
+                              document: (here_document
+                                body: (here_document_body
+                                  (here_document_text))
+                                end: (here_document_end
+                                  (here_document_end_text))))))
+                        body: (term
+                          and_or: (and_or
+                            pipeline: (pipeline
+                              sequence: (pipe_sequence
+                                command: (command
+                                  body: (simple_command
+                                    name: (cmd_name
+                                      (word
+                                        (literal)))
+                                    suffix: (cmd_suffix
+                                      word: (word
+                                        (double_quoted
+                                          (parameter_expansion
+                                            parameter: (variable_name)))))))))))
+                        terminator: (separator
+                          newlines: (newline_list)))
+                      (done_keyword)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+a blank line after a for word list reads a pending here-document
+==================
+cat <<EOF; for name in a # words
+
+body
+EOF
+do echo "$name"; done
+
+------------------
+
+(program
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    redirect: (io_redirect
+                      body: (io_here
+                        operator: (dless)
+                        end: (here_end
+                          word: (here_end_text))))))))))
+        separator: (separator_op)
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (compound_command
+                  (for_clause
+                    (for_keyword)
+                    name: (name)
+                    in: (in
+                      (in_keyword))
+                    words: (wordlist
+                      word: (word
+                        (literal)))
+                    separator: (sequential_sep
+                      newlines: (newline_list
+                        (comment
+                          (comment_text))
+                        (here_document_sequence
+                          line_end: (here_document_line_end)
+                          document: (here_document
+                            body: (here_document_body
+                              (here_document_text))
+                            end: (here_document_end
+                              (here_document_end_text))))))
+                    body: (do_group
+                      (do_keyword)
+                      body: (compound_list
+                        body: (term
+                          and_or: (and_or
+                            pipeline: (pipeline
+                              sequence: (pipe_sequence
+                                command: (command
+                                  body: (simple_command
+                                    name: (cmd_name
+                                      (word
+                                        (literal)))
+                                    suffix: (cmd_suffix
+                                      word: (word
+                                        (double_quoted
+                                          (parameter_expansion
+                                            parameter: (variable_name)))))))))))
+                        terminator: (separator
+                          operator: (separator_op)))
+                      (done_keyword)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+a here-document body cannot directly follow a for word list newline
+:error
+==================
+cat <<EOF; for name in a
+body
+EOF
+do echo "$name"; done
+------------------

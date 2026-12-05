@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/tree-sitter-dash)](https://pypi.org/project/tree-sitter-dash/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for the
-Debian Almquist Shell 0.5.13.5.
+Debian Almquist Shell 0.5.13.6.
 
 ## Installation
 
@@ -27,7 +27,7 @@ npm test
 
 ## Specification
 
-[dash(1) Manual, Version 0.5.13.5](https://manpages.debian.org/experimental/dash/dash.1.en.html)
+[dash(1) Manual](https://manpages.debian.org/experimental/dash/dash.1.en.html)
 
 ## License
 

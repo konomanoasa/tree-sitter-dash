@@ -37,6 +37,114 @@ test("here-document EOF preserves declaration order without fabricated end nodes
   }
 });
 
+test("bracket lookahead skips delimiter lines inside here-document substitutions", () => {
+  for (const { body, ends = [] } of [
+    { body: "$(printf '%s' '\nE\n')" },
+    { body: "`printf '%s' '\nE\n'`" },
+    { body: `\${v:-$(printf '%s' '\nE\n')}` },
+    { body: "$((1 + $(printf '%s' '\nE\n')))" },
+    { body: "$(cat <<F\nE\nF\n)", ends: ["F"] },
+  ]) {
+    const bracket = `[$(cat <<A <<-E\nfirst\nA\n${body}\n\tE\n)]`;
+    for (const { prefix, suffix, finalEnds = [] } of [
+      { prefix: "case x in ", suffix: ") :;; esac\n" },
+      { prefix: "cat <<E\n${v#", suffix: "}\nE\n", finalEnds: ["E"] },
+    ]) {
+      const source = prefix + bracket + suffix;
+      const nodes = sourceNodes(
+        parseValidCst(writeSource("bracket-here-document", source)),
+        source,
+      );
+      assert.deepEqual(
+        nodes
+          .filter(({ type }) => type === "pattern_bracket_source")
+          .map(({ text }) => text),
+        [bracket],
+        source,
+      );
+      assert.deepEqual(
+        nodes
+          .filter(({ type }) => type === "here_document_end_text")
+          .map(({ text, start }) => [text, start]),
+        [
+          ["A", source.indexOf("\nA\n") + 1],
+          ...ends.map((text) => [text, source.indexOf(`\n${text}\n`) + 1]),
+          ["E", source.indexOf("\tE\n") + 1],
+          ...finalEnds.map((text) => [text, source.lastIndexOf(`${text}\n`)]),
+        ],
+        source,
+      );
+    }
+  }
+});
+
+test("a closing bracket after the here-document end cannot supply members to an unfinished pattern", () => {
+  for (const member of ['"a"', '"$(printf a)"', '[:al"a"']) {
+    for (const tail of ["", ":]]}\n"]) {
+      const source = `cat <<E\n\${v#[${member}\nE\n${tail}printf END\n`;
+      const { output, recovery } = runParse({
+        source: writeSource("here-bracket-boundary", source),
+        mode: "recovery",
+      });
+      assert.equal(recovery, true);
+      const nodes = sourceNodes(output, source);
+      assert.deepEqual(
+        nodes
+          .filter(({ type }) => type === "here_document_end_text")
+          .map(({ start }) => start),
+        [source.indexOf("\nE\n") + 1],
+        source,
+      );
+      assert.deepEqual(
+        nodes.filter(
+          ({ type, text }) =>
+            type === "pattern_bracket_character_source" && text === "\n",
+        ),
+        [],
+        source,
+      );
+    }
+  }
+});
+
+test("a tab-prefixed backslash-newline survives as an escape in a here-document parameter pattern", () => {
+  for (const [operator, left, right] of [
+    ["#", "A", "B"],
+    ["%", "[a", "b]"],
+  ]) {
+    for (const [prefix, spelling, type, text] of [
+      ["\t", "\\\n", "escaped_character", "\\\n"],
+      ["\t", "\\\0\n", "escaped_character", "\\\0\n"],
+      ["", "\\\n", "line_continuation", "\\"],
+    ]) {
+      const pattern = `${left}\n${prefix}${spelling}${right}`;
+      const source = `cat <<-E\n\${v${operator}${pattern}}\nE\n`;
+      const nodes = sourceNodes(
+        parseValidCst(writeSource("here-pattern-newline", source)),
+        source,
+      );
+      assert.deepEqual(
+        nodes
+          .filter(
+            (node) =>
+              node.type === "escaped_character" ||
+              node.type === "line_continuation",
+          )
+          .map((node) => [node.type, node.text]),
+        [[type, text]],
+        source,
+      );
+      assert.deepEqual(
+        nodes
+          .filter((node) => node.type === "pattern_bracket_source")
+          .map((node) => node.text),
+        left === "[a" ? [pattern] : [],
+        source,
+      );
+    }
+  }
+});
+
 test("removed source before EOF stays inside the current here-document", () => {
   for (const source of [
     "cat <<-X <<E\n\t",
@@ -100,6 +208,78 @@ test("multiline delimiter spelling and ranges survive quoting, tab stripping and
       }
     }
   }
+});
+
+test("here-end spelling exposes only continuations removed in its quote context", () => {
+  for (const [prefix, word, end, suffix, removedAfter] of [
+    ["cat <<", "'a\\\nb'", "a\\\nb", "", ""],
+    ["cat <<-", "$'a\\\0\nb'", "a\\\nb", "", ""],
+    ["cat <<", "$(printf 'a\\\nb')", "$(printf a\\\nb)", "", ""],
+    ["cat <<", `\${v:-'a\\\nb'}`, `\${v:-a\\\nb}`, "", ""],
+    [
+      "cat <<",
+      "'あ\\\nb'X\\\0\nY\"d\\\ne\"$'f\\\ng'",
+      "あ\\\nbXYdef\\\ng",
+      "",
+      "Xd",
+    ],
+    ["echo `cat <<", "'a\\\nb'", "ab", "`\n", "a"],
+  ]) {
+    const header = prefix + word;
+    const source = `${header}\nBODY\n${end}\n${suffix}printf AFTER\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("here-end-continuations", source)),
+      source,
+    );
+    assert.deepEqual(
+      nodes
+        .filter(({ type }) => type === "line_continuation")
+        .map(({ start, text }) => [start, text]),
+      Array.from(removedAfter, (letter) => [
+        Buffer.byteLength(header.slice(0, header.indexOf(`${letter}\\`) + 1)),
+        "\\",
+      ]),
+      source,
+    );
+    assert.deepEqual(
+      nodes
+        .filter(
+          ({ type }) =>
+            type === "here_end_text" || type === "here_document_end_text",
+        )
+        .map(({ type, text }) => [type, text]),
+      [
+        ["here_end_text", word],
+        ["here_document_end_text", end],
+      ],
+      source,
+    );
+  }
+});
+
+test("editing delimiter quotes updates continuation ranges and the matching end line", () => {
+  const initial = "cat <<'a\\\nb'\nBODY\nab\na\\\nb\nprintf AFTER\n";
+  const final = 'cat <<"a\\\nb"\nBODY\nab\na\\\nb\nprintf AFTER\n';
+  const before = writeSource("here-end-single", initial);
+  const after = writeSource("here-end-double", final);
+  const replaceQuotes = (quote) =>
+    [initial.indexOf("'"), initial.lastIndexOf("'")].map((byte) => ({
+      byte,
+      deleteBytes: 1,
+      insert: quote,
+    }));
+  assertIncrementalEqualsFresh(
+    before,
+    after,
+    "unquote delimiter continuation",
+    ...replaceQuotes('"'),
+  );
+  assertIncrementalEqualsFresh(
+    after,
+    before,
+    "restore literal delimiter newline",
+    ...replaceQuotes("'"),
+  );
 });
 
 test("multiline delimiter probes preserve mismatches and enclosing substitution boundaries", () => {
@@ -794,6 +974,13 @@ for (const { name, beforeWord, afterWord, beforeEnd, afterEnd } of [
     afterWord: "$'\\U000000412'",
     beforeEnd: "A",
     afterEnd: "A2",
+  },
+  {
+    name: "control escapes of digits and punctuation",
+    beforeWord: "$'\\c0'",
+    afterWord: "$'\\c!'",
+    beforeEnd: "p",
+    afterEnd: "a",
   },
   {
     name: "NUL escape truncates the delimiter value",
