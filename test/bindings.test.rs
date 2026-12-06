@@ -5,11 +5,12 @@ use tree_sitter::{
 use tree_sitter_dash as grammar;
 
 #[test]
-fn parses_valid_source() {
+fn parses_source_and_exposes_node_types_and_highlights() {
   let source = "cat <<'EOF'\n$HOME\nEOF\n";
   let language = grammar::LANGUAGE.into();
   let mut parser = Parser::new();
   parser.set_language(&language).unwrap();
+  assert_eq!(language.name(), Some("dash"));
   let tree = parser.parse(source, None).unwrap();
   let root = tree.root_node();
   assert_eq!(root.kind(), "program");

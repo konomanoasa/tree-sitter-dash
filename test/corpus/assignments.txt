@@ -1,59 +1,10 @@
 ==================
-an assignment-only simple command has no command name
-==================
-
-A= B=$value C=$(printf value)
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  prefix: (cmd_prefix
-                    assignment: (assignment_word
-                      name: (variable_name))
-                    assignment: (assignment_word
-                      name: (variable_name)
-                      value: (assignment_value
-                        (parameter_expansion
-                          parameter: (variable_name))))
-                    assignment: (assignment_word
-                      name: (variable_name)
-                      value: (assignment_value
-                        (command_substitution
-                          body: (command_substitution_body
-                            (complete_commands
-                              command: (complete_command
-                                body: (list
-                                  and_or: (and_or
-                                    pipeline: (pipeline
-                                      sequence: (pipe_sequence
-                                        command: (command
-                                          body: (simple_command
-                                            name: (cmd_name
-                                              (word
-                                                (literal)))
-                                            suffix: (cmd_suffix
-                                              word: (word
-                                                (literal))))))))))))))))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-assignment values retain their source-word structure
+Assignment values retain their source-word structure
 ==================
 
 VALUE=pre"quoted"${name}$((1 + 2))
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -84,12 +35,12 @@ VALUE=pre"quoted"${name}$((1 + 2))
     (newline_list)))
 
 ==================
-assignments can precede a command and its arguments
+Assignments can precede a command and its arguments
 ==================
 
 MODE=fast EMPTY= EXTRA==value command -v operand
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -125,14 +76,14 @@ MODE=fast EMPTY= EXTRA==value command -v operand
     (newline_list)))
 
 ==================
-reserved word spellings stay assignment values
+Reserved word spellings stay assignment values
 ==================
 
 y=then
 y=a:do
 cmd x=fi
 
-------------------
+---
 
 (program
   (linebreak
@@ -181,12 +132,12 @@ cmd x=fi
     (newline_list)))
 
 ==================
-assignment-shaped words after the command name are arguments
+Assignment-shaped words after the command name are arguments
 ==================
 
 A=one command B=two C='three words' -x --long operand
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -224,12 +175,12 @@ A=one command B=two C='three words' -x --long operand
     (newline_list)))
 
 ==================
-assignment command and argument positions remain distinct
+Assignment command and argument positions remain distinct
 ==================
 
 A=-x -x --long
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -257,7 +208,7 @@ A=-x -x --long
     (newline_list)))
 
 ==================
-a backquote assignment after a function remains a separate complete command
+A backquote assignment after a function remains a separate complete command
 ==================
 
 worker() {
@@ -265,7 +216,7 @@ worker() {
 }
 result=`printf nested`
 
-------------------
+---
 
 (program
   (linebreak
@@ -328,68 +279,12 @@ result=`printf nested`
     (newline_list)))
 
 ==================
-an empty name leaves assignment-shaped source as a command word
-==================
-
-=value argument
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (literal)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-a leading digit leaves assignment-shaped source as a command word
-==================
-
-1NAME=value argument
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (literal)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-a quoted name leaves assignment-shaped source as a command word
+A quoted name leaves assignment-shaped source as a command word
 ==================
 
 'NAME'=value argument
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -414,12 +309,12 @@ a quoted name leaves assignment-shaped source as a command word
     (newline_list)))
 
 ==================
-an escaped equals sign remains command-word source
+An escaped equals sign remains command-word source
 ==================
 
 NAME\=value argument
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -444,12 +339,12 @@ NAME\=value argument
     (newline_list)))
 
 ==================
-an expanded name leaves assignment-shaped source as a command word
+An expanded name leaves assignment-shaped source as a command word
 ==================
 
 NAME${suffix}=value argument
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -467,6 +362,111 @@ NAME${suffix}=value argument
                       (literal)
                       (parameter_expansion
                         parameter: (variable_name))
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+An assignment-only simple command has no command name
+==================
+
+A= B=$value C=$(printf value)
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  prefix: (cmd_prefix
+                    assignment: (assignment_word
+                      name: (variable_name))
+                    assignment: (assignment_word
+                      name: (variable_name)
+                      value: (assignment_value
+                        (parameter_expansion
+                          parameter: (variable_name))))
+                    assignment: (assignment_word
+                      name: (variable_name)
+                      value: (assignment_value
+                        (command_substitution
+                          body: (command_substitution_body
+                            (complete_commands
+                              command: (complete_command
+                                body: (list
+                                  and_or: (and_or
+                                    pipeline: (pipeline
+                                      sequence: (pipe_sequence
+                                        command: (command
+                                          body: (simple_command
+                                            name: (cmd_name
+                                              (word
+                                                (literal)))
+                                            suffix: (cmd_suffix
+                                              word: (word
+                                                (literal))))))))))))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+An empty name leaves assignment-shaped source as a command word
+==================
+
+=value argument
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+A leading digit leaves assignment-shaped source as a command word
+==================
+
+1NAME=value argument
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
                       (literal)))
                   suffix: (cmd_suffix
                     word: (word

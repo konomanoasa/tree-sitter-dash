@@ -83,7 +83,7 @@ test("one leading BOM is excluded and later U+FEFF remains word source", () => {
 
 const corpusDirectory = join(import.meta.dirname, "corpus");
 const corpusHeader = "==================\n";
-const corpusSeparator = "\n------------------\n";
+const corpusSeparator = "\n---\n";
 
 function corpusCases() {
   return readdirSync(corpusDirectory)
@@ -103,7 +103,7 @@ function corpusCases() {
           ),
           name,
         );
-        const end = parts[index + 1].indexOf(corpusSeparator);
+        const end = parts[index + 1].lastIndexOf(corpusSeparator);
         assert.notEqual(end, -1, name);
         cases.push({
           name: `${file}: ${name}`,

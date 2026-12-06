@@ -418,8 +418,6 @@ const completeCommandTerminator = ($, leadingLayout = true) =>
     ),
   );
 
-// Only an initial command without a terminator includes removed source at the
-// term boundary in its own range.
 const initialCompleteCommand = (
   $,
   unterminated = $._unterminated_complete_command,
@@ -1156,7 +1154,6 @@ export default grammar({
 
     _sequential_newline_separator: ($) => field("newlines", $.newline_list),
 
-    // dash leaves pending here-documents unread at the newline ending a word list.
     _word_list_newline_separator: ($) =>
       field("newlines", alias($._layout_led_newline_list, $.newline_list)),
 

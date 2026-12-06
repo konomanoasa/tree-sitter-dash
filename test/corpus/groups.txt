@@ -1,5 +1,5 @@
 ==================
-subshells and brace groups share a compound list hierarchy
+Subshells and brace groups share a compound list hierarchy
 ==================
 
 (first; second)
@@ -9,7 +9,7 @@ subshells and brace groups share a compound list hierarchy
 }
 ( { nested; } )
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -111,12 +111,12 @@ subshells and brace groups share a compound list hierarchy
     (newline_list)))
 
 ==================
-a compound command can close a reserved-delimited compound list without a separator
+A compound command can close a reserved-delimited compound list without a separator
 ==================
 
 { (false) }
 
-------------------
+---
 
 (program
   (linebreak
@@ -152,13 +152,13 @@ a compound command can close a reserved-delimited compound list without a separa
     (newline_list)))
 
 ==================
-a right brace glued to a compound end closes the group
+A right brace glued to a compound end closes the group
 ==================
 
 { (x)}
 { x || (y)}
 
-------------------
+---
 
 (program
   (linebreak
@@ -229,12 +229,12 @@ a right brace glued to a compound end closes the group
     (newline_list)))
 
 ==================
-an argument-position right brace stays a word before a real closer
+An argument-position right brace stays a word before a real closer
 ==================
 
 { echo } ; }
 
-------------------
+---
 
 (program
   (linebreak
@@ -267,12 +267,12 @@ an argument-position right brace stays a word before a real closer
     (newline_list)))
 
 ==================
-an undelimited right brace stays an ordinary word
+An undelimited right brace stays an ordinary word
 ==================
 
 { :; }x; }
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -312,7 +312,7 @@ an undelimited right brace stays an ordinary word
     (newline_list)))
 
 ==================
-a glued right brace stays inside the word it follows
+A glued right brace stays inside the word it follows
 ==================
 
 { x};}
@@ -320,7 +320,7 @@ a glued right brace stays inside the word it follows
 { a=b} ;}
 { ]} ;}
 
-------------------
+---
 
 (program
   (linebreak
@@ -420,66 +420,46 @@ a glued right brace stays inside the word it follows
     (newline_list)))
 
 ==================
-a closing brace after a completed group requires recovery
+A closing brace after a completed group requires recovery
 :error
 ==================
 
 { x; } ; }
 
-------------------
-
-
+---
 
 ==================
-malformed stray right parenthesis
-:error
-==================
-before alpha
-)
-after omega
-
-------------------
-
-
-
-==================
-malformed empty subshell
+Malformed empty subshell
 :error
 ==================
 before alpha
 ()
 after omega
 
-------------------
-
-
+---
 
 ==================
-malformed empty subshell with blank
+Malformed empty subshell with blank
 :error
 ==================
 before alpha
 ( )
 after omega
 
-------------------
-
-
+---
 
 ==================
-malformed empty subshell with terminator
+Malformed empty subshell with terminator
 :error
 ==================
 before alpha
 (;)
 after omega
 
-------------------
-
-
+---
 
 ==================
-malformed empty subshell with newline
+Malformed empty subshell with newline
 :error
 ==================
 before alpha
@@ -487,38 +467,42 @@ before alpha
 )
 after omega
 
-------------------
-
-
+---
 
 ==================
-malformed right brace command
+Malformed right brace command
 :error
 ==================
 before alpha
 }
 after omega
 
-------------------
-
-
+---
 
 ==================
-missing word comment only brace group
+Missing word comment only brace group
 :error
 ==================
 { # pending
 }
 
-------------------
-
-
+---
 
 ==================
-missing word blank line subshell
+Missing word blank line subshell
 :error
 ==================
 (
 )
 
-------------------
+---
+
+==================
+Malformed stray right parenthesis
+:error
+==================
+before alpha
+)
+after omega
+
+---

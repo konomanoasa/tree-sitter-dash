@@ -1,12 +1,12 @@
 ==================
-an unquoted here-document keeps its declaration and body distinct
+An unquoted here-document keeps its declaration and body distinct
 ==================
 
 cat <<EOF
 hello $name
 EOF
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -41,7 +41,175 @@ EOF
             (here_document_end_text)))))))
 
 ==================
-empty bodies and an empty quoted delimiter retain command boundaries
+Unquoted body escapes retain their source roles
+==================
+
+cat <<EOF
+\$ \` \\ \q
+EOF
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    redirect: (io_redirect
+                      body: (io_here
+                        operator: (dless)
+                        end: (here_end
+                          word: (here_end_text)))))))))))))
+  trailing: (linebreak
+    (newline_list
+      (here_document_sequence
+        line_end: (here_document_line_end)
+        document: (here_document
+          body: (here_document_body
+            (here_document_escape)
+            (here_document_text)
+            (here_document_escape)
+            (here_document_text)
+            (here_document_escape)
+            (here_document_text))
+          end: (here_document_end
+            (here_document_end_text)))))))
+
+==================
+Unquoted here-document bodies keep dollar-single-quote source literal
+==================
+
+cat <<EOF
+$'text'
+EOF
+
+---
+
+(program
+  (linebreak
+    (newline_list))
+  (complete_commands
+    (complete_command
+      (list
+        (and_or
+          (pipeline
+            (pipe_sequence
+              (command
+                (simple_command
+                  (cmd_name
+                    (word
+                      (literal)))
+                  (cmd_suffix
+                    (io_redirect
+                      (io_here
+                        (dless)
+                        (here_end
+                          (here_end_text)))))))))))))
+  (linebreak
+    (newline_list
+      (here_document_sequence
+        (here_document_line_end)
+        (here_document
+          (here_document_body
+            (here_document_text))
+          (here_document_end
+            (here_document_end_text)))))))
+
+==================
+Unquoted body expansions span body lines
+==================
+
+cat <<EOF
+$((1 +
+2)) $(a
+b)
+EOF
+after
+
+---
+
+(program
+  (linebreak
+    (newline_list))
+  (complete_commands
+    (complete_command
+      (list
+        (and_or
+          (pipeline
+            (pipe_sequence
+              (command
+                (simple_command
+                  (cmd_name
+                    (word
+                      (literal)))
+                  (cmd_suffix
+                    (io_redirect
+                      (io_here
+                        (dless)
+                        (here_end
+                          (here_end_text))))))))))))
+    (newline_list
+      (here_document_sequence
+        (here_document_line_end)
+        (here_document
+          (here_document_body
+            (arithmetic_expansion
+              (arithmetic_binary_expression
+                (arithmetic_number)
+                (arithmetic_operator)
+                (arithmetic_number)))
+            (here_document_text)
+            (command_substitution
+              (command_substitution_body
+                (complete_commands
+                  (complete_command
+                    (list
+                      (and_or
+                        (pipeline
+                          (pipe_sequence
+                            (command
+                              (simple_command
+                                (cmd_name
+                                  (word
+                                    (literal))))))))))
+                  (newline_list)
+                  (complete_command
+                    (list
+                      (and_or
+                        (pipeline
+                          (pipe_sequence
+                            (command
+                              (simple_command
+                                (cmd_name
+                                  (word
+                                    (literal))))))))))))))
+          (here_document_end
+            (here_document_end_text)))))
+    (complete_command
+      (list
+        (and_or
+          (pipeline
+            (pipe_sequence
+              (command
+                (simple_command
+                  (cmd_name
+                    (word
+                      (literal)))))))))))
+  (linebreak
+    (newline_list)))
+
+==================
+Empty bodies and an empty quoted delimiter retain command boundaries
 ==================
 
 cat <<EOF
@@ -50,7 +218,7 @@ cat <<''
 
 next
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -113,14 +281,14 @@ next
     (newline_list)))
 
 ==================
-unquoted bodies expose nested expansions without executing them
+Unquoted bodies expose nested expansions without executing them
 ==================
 
 cat <<OUTER
 ${value} $(printf '%s' "$other") $((1 + $count)) `printf old`
 OUTER
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -200,18 +368,14 @@ OUTER
             (here_document_end_text)))))))
 
 ==================
-unquoted body escapes retain their source roles
+EOF terminates an unquoted body without an end node
 ==================
+cat <<E
+body
 
-cat <<EOF
-\$ \` \\ \q
-EOF
-
-------------------
+---
 
 (program
-  leading: (linebreak
-    (newline_list))
   commands: (complete_commands
     command: (complete_command
       body: (list
@@ -235,57 +399,10 @@ EOF
         line_end: (here_document_line_end)
         document: (here_document
           body: (here_document_body
-            (here_document_escape)
-            (here_document_text)
-            (here_document_escape)
-            (here_document_text)
-            (here_document_escape)
-            (here_document_text))
-          end: (here_document_end
-            (here_document_end_text)))))))
+            (here_document_text)))))))
 
 ==================
-unquoted here-document bodies keep dollar-single-quote source literal
-==================
-
-cat <<EOF
-$'text'
-EOF
-
-------------------
-
-(program
-  (linebreak
-    (newline_list))
-  (complete_commands
-    (complete_command
-      (list
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (simple_command
-                  (cmd_name
-                    (word
-                      (literal)))
-                  (cmd_suffix
-                    (io_redirect
-                      (io_here
-                        (dless)
-                        (here_end
-                          (here_end_text)))))))))))))
-  (linebreak
-    (newline_list
-      (here_document_sequence
-        (here_document_line_end)
-        (here_document
-          (here_document_body
-            (here_document_text))
-          (here_document_end
-            (here_document_end_text)))))))
-
-==================
-body substitutions separate commands across body lines
+Body substitutions separate commands across body lines
 ==================
 
 cat <<E
@@ -293,7 +410,7 @@ $(a
 b)
 E
 
-------------------
+---
 
 (program
   (linebreak
@@ -349,90 +466,7 @@ E
             (here_document_end_text)))))))
 
 ==================
-unquoted body expansions span body lines
-==================
-
-cat <<EOF
-$((1 +
-2)) $(a
-b)
-EOF
-after
-
-------------------
-
-(program
-  (linebreak
-    (newline_list))
-  (complete_commands
-    (complete_command
-      (list
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (simple_command
-                  (cmd_name
-                    (word
-                      (literal)))
-                  (cmd_suffix
-                    (io_redirect
-                      (io_here
-                        (dless)
-                        (here_end
-                          (here_end_text))))))))))))
-    (newline_list
-      (here_document_sequence
-        (here_document_line_end)
-        (here_document
-          (here_document_body
-            (arithmetic_expansion
-              (arithmetic_binary_expression
-                (arithmetic_number)
-                (arithmetic_operator)
-                (arithmetic_number)))
-            (here_document_text)
-            (command_substitution
-              (command_substitution_body
-                (complete_commands
-                  (complete_command
-                    (list
-                      (and_or
-                        (pipeline
-                          (pipe_sequence
-                            (command
-                              (simple_command
-                                (cmd_name
-                                  (word
-                                    (literal))))))))))
-                  (newline_list)
-                  (complete_command
-                    (list
-                      (and_or
-                        (pipeline
-                          (pipe_sequence
-                            (command
-                              (simple_command
-                                (cmd_name
-                                  (word
-                                    (literal))))))))))))))
-          (here_document_end
-            (here_document_end_text)))))
-    (complete_command
-      (list
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (simple_command
-                  (cmd_name
-                    (word
-                      (literal)))))))))))
-  (linebreak
-    (newline_list)))
-
-==================
-backquote body runs preserve literal dollars and ordinary tails
+Backquote body runs preserve literal dollars and ordinary tails
 ==================
 
 : `cat <<EOF
@@ -441,7 +475,7 @@ backquote body runs preserve literal dollars and ordinary tails
 EOF
 `
 
-------------------
+---
 
 (program
   (linebreak
@@ -493,7 +527,7 @@ EOF
     (newline_list)))
 
 ==================
-backquote body paired escapes retain the following delimiter line
+Backquote body paired escapes retain the following delimiter line
 ==================
 
 : `cat <<EOF
@@ -501,7 +535,7 @@ backquote body paired escapes retain the following delimiter line
 EOF
 `
 
-------------------
+---
 
 (program
   (linebreak
@@ -551,7 +585,65 @@ EOF
     (newline_list)))
 
 ==================
-escaped backslash pairs keep body lines closed before continuations
+Unquoted body backquotes remove the backslash before a double quote
+==================
+
+cat <<EOF
+`printf %s \"a  b\"`
+EOF
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    redirect: (io_redirect
+                      body: (io_here
+                        operator: (dless)
+                        end: (here_end
+                          word: (here_end_text)))))))))))))
+  trailing: (linebreak
+    (newline_list
+      (here_document_sequence
+        line_end: (here_document_line_end)
+        document: (here_document
+          body: (here_document_body
+            (backquote_substitution
+              body: (backquote_substitution_body
+                (complete_commands
+                  command: (complete_command
+                    body: (list
+                      and_or: (and_or
+                        pipeline: (pipeline
+                          sequence: (pipe_sequence
+                            command: (command
+                              body: (simple_command
+                                name: (cmd_name
+                                  (word
+                                    (literal)))
+                                suffix: (cmd_suffix
+                                  word: (word
+                                    (literal))
+                                  word: (word
+                                    (double_quoted
+                                      (double_quote_text)))))))))))))))
+          end: (here_document_end
+            (here_document_end_text)))))))
+
+==================
+Escaped backslash pairs keep body lines closed before continuations
 ==================
 
 cat <<E; f()
@@ -559,7 +651,7 @@ x\\
 E
 { :; }
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -617,14 +709,52 @@ E
     (newline_list)))
 
 ==================
-unquoted body parameter words keep single quotes and tildes literal
+A line continuation before EOF stays inside its document
+:cst
+==================
+cat <<E
+body
+\
+
+---
+
+0:0 - 3:0   program
+0:0 - 0:7     commands: complete_commands
+0:0 - 0:7       command: complete_command
+0:0 - 0:7         body: list
+0:0 - 0:7           and_or: and_or
+0:0 - 0:7             pipeline: pipeline
+0:0 - 0:7               sequence: pipe_sequence
+0:0 - 0:7                 command: command
+0:0 - 0:7                   body: simple_command
+0:0 - 0:3                     name: cmd_name
+0:0 - 0:3                       word
+0:0 - 0:3                         literal `cat`
+0:3 - 0:7                     suffix: cmd_suffix
+0:4 - 0:7                       redirect: io_redirect
+0:4 - 0:7                         body: io_here
+0:4 - 0:6                           operator: dless `<<`
+0:6 - 0:7                           end: here_end
+0:6 - 0:7                             word: here_end_text `E`
+0:7 - 3:0     trailing: linebreak
+0:7 - 3:0       newline_list
+0:7 - 3:0         here_document_sequence
+0:7 - 1:0           line_end: here_document_line_end
+0:7 - 0:8             `\n`
+1:0 - 3:0           document: here_document
+1:0 - 2:0             body: here_document_body
+1:0 - 1:4               here_document_text `body`
+2:0 - 2:1             line_continuation `\\`
+
+==================
+Unquoted body parameter words keep single quotes and tildes literal
 ==================
 
 cat <<EOF
 ${name:-it's} ${name:-~} ${name:-'}'}
 EOF
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -674,14 +804,14 @@ EOF
             (here_document_end_text)))))))
 
 ==================
-unquoted body parameter words keep double quotes, escapes and patterns special
+Unquoted body parameter words keep double quotes, escapes and patterns special
 ==================
 
 cat <<EOF
 ${name:-"a } b"} ${name:-a\}b} ${name#'a'}
 EOF
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -734,18 +864,22 @@ EOF
             (here_document_end_text)))))))
 
 ==================
-unquoted body backquotes remove the backslash before a double quote
+An unclosed parameter remains incomplete before a delimiter
+:error
 ==================
+cat <<E
+${x:-a
+E
 
-cat <<EOF
-`printf %s \"a  b\"`
-EOF
+---
 
-------------------
+==================
+EOF after the declaration retains an empty document
+==================
+cat <<E
+---
 
 (program
-  leading: (linebreak
-    (newline_list))
   commands: (complete_commands
     command: (complete_command
       body: (list
@@ -766,122 +900,4 @@ EOF
   trailing: (linebreak
     (newline_list
       (here_document_sequence
-        line_end: (here_document_line_end)
-        document: (here_document
-          body: (here_document_body
-            (backquote_substitution
-              body: (backquote_substitution_body
-                (complete_commands
-                  command: (complete_command
-                    body: (list
-                      and_or: (and_or
-                        pipeline: (pipeline
-                          sequence: (pipe_sequence
-                            command: (command
-                              body: (simple_command
-                                name: (cmd_name
-                                  (word
-                                    (literal)))
-                                suffix: (cmd_suffix
-                                  word: (word
-                                    (literal))
-                                  word: (word
-                                    (double_quoted
-                                      (double_quote_text)))))))))))))))
-          end: (here_document_end
-            (here_document_end_text)))))))
-
-==================
-EOF terminates an unquoted body without an end node
-==================
-cat <<E
-body
-
-------------------
-
-(program commands: (complete_commands
-  command: (complete_command
-    body: (list
-      and_or: (and_or
-        pipeline: (pipeline
-          sequence: (pipe_sequence
-            command: (command
-              body: (simple_command
-                name: (cmd_name (word (literal)))
-                suffix: (cmd_suffix
-                  redirect: (io_redirect
-                    body: (io_here
-                      operator: (dless)
-                      end: (here_end word: (here_end_text))))))))))))) trailing: (linebreak (newline_list (here_document_sequence line_end: (here_document_line_end) document: (here_document body: (here_document_body (here_document_text)))))))
-
-==================
-a line continuation before EOF stays inside its document
-:cst
-==================
-cat <<E
-body
-\
-
-------------------
-
-0:0 - 3:0   program
-0:0 - 0:7     commands: complete_commands
-0:0 - 0:7       command: complete_command
-0:0 - 0:7         body: list
-0:0 - 0:7           and_or: and_or
-0:0 - 0:7             pipeline: pipeline
-0:0 - 0:7               sequence: pipe_sequence
-0:0 - 0:7                 command: command
-0:0 - 0:7                   body: simple_command
-0:0 - 0:3                     name: cmd_name
-0:0 - 0:3                       word
-0:0 - 0:3                         literal `cat`
-0:3 - 0:7                     suffix: cmd_suffix
-0:4 - 0:7                       redirect: io_redirect
-0:4 - 0:7                         body: io_here
-0:4 - 0:6                           operator: dless `<<`
-0:6 - 0:7                           end: here_end
-0:6 - 0:7                             word: here_end_text `E`
-0:7 - 3:0     trailing: linebreak
-0:7 - 3:0       newline_list
-0:7 - 3:0         here_document_sequence
-0:7 - 1:0           line_end: here_document_line_end
-0:7 - 0:8             `\n`
-1:0 - 3:0           document: here_document
-1:0 - 2:0             body: here_document_body
-1:0 - 1:4               here_document_text `body`
-2:0 - 2:1             line_continuation `\\`
-
-==================
-EOF after the declaration retains an empty document
-==================
-cat <<E
-------------------
-
-(program commands: (complete_commands
-  command: (complete_command
-    body: (list
-      and_or: (and_or
-        pipeline: (pipeline
-          sequence: (pipe_sequence
-            command: (command
-              body: (simple_command
-                name: (cmd_name (word (literal)))
-                suffix: (cmd_suffix
-                  redirect: (io_redirect
-                    body: (io_here
-                      operator: (dless)
-                      end: (here_end word: (here_end_text))))))))))))) trailing: (linebreak (newline_list (here_document_sequence document: (here_document)))))
-
-==================
-an unclosed parameter remains incomplete before a delimiter
-:error
-==================
-cat <<E
-${x:-a
-E
-
-------------------
-
-
-
+        document: (here_document)))))

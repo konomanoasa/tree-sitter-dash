@@ -1,12 +1,12 @@
 ==================
-for clauses allow implicit iteration before a do keyword
+The for clauses allow implicit iteration before a do keyword
 ==================
 
 for item do
   use "$item"
 done
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -48,12 +48,12 @@ done
     (newline_list)))
 
 ==================
-for clauses allow a semicolon before an implicit iteration body
+The for clauses allow a semicolon before an implicit iteration body
 ==================
 
 for item; do :; done
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -89,13 +89,13 @@ for item; do :; done
     (newline_list)))
 
 ==================
-for clauses allow a newline before an implicit iteration body
+The for clauses allow a newline before an implicit iteration body
 ==================
 
 for item
 do :; done
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -132,50 +132,7 @@ do :; done
     (newline_list)))
 
 ==================
-for clauses retain an explicitly empty word list
-==================
-
-for item in; do :; done
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (compound_command
-                  (for_clause
-                    (for_keyword)
-                    name: (name)
-                    in: (in
-                      (in_keyword))
-                    separator: (sequential_sep)
-                    body: (do_group
-                      (do_keyword)
-                      body: (compound_list
-                        body: (term
-                          and_or: (and_or
-                            pipeline: (pipeline
-                              sequence: (pipe_sequence
-                                command: (command
-                                  body: (simple_command
-                                    name: (cmd_name
-                                      (word
-                                        (literal)))))))))
-                        terminator: (separator
-                          operator: (separator_op)))
-                      (done_keyword)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-for clauses retain quoted and reserved words in explicit iteration lists
+The for clauses retain quoted and reserved words in explicit iteration lists
 ==================
 
 for item in one "two words" if do
@@ -183,7 +140,7 @@ do
   use "$item"
 done
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -239,124 +196,12 @@ done
     (newline_list)))
 
 ==================
-while conditions and do bodies retain separate compound lists
-==================
-
-while first | second
-do
-  body
-done
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (compound_command
-                  (while_clause
-                    (while_keyword)
-                    condition: (compound_list
-                      body: (term
-                        and_or: (and_or
-                          pipeline: (pipeline
-                            sequence: (pipe_sequence
-                              command: (command
-                                body: (simple_command
-                                  name: (cmd_name
-                                    (word
-                                      (literal)))))
-                              command: (command
-                                body: (simple_command
-                                  name: (cmd_name
-                                    (word
-                                      (literal)))))))))
-                      terminator: (separator
-                        newlines: (newline_list)))
-                    body: (do_group
-                      (do_keyword)
-                      body: (compound_list
-                        leading: (linebreak
-                          (newline_list))
-                        body: (term
-                          and_or: (and_or
-                            pipeline: (pipeline
-                              sequence: (pipe_sequence
-                                command: (command
-                                  body: (simple_command
-                                    name: (cmd_name
-                                      (word
-                                        (literal)))))))))
-                        terminator: (separator
-                          newlines: (newline_list)))
-                      (done_keyword)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-until conditions and do bodies retain separate compound lists
-==================
-
-until ready; do wait; done
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (compound_command
-                  (until_clause
-                    (until_keyword)
-                    condition: (compound_list
-                      body: (term
-                        and_or: (and_or
-                          pipeline: (pipeline
-                            sequence: (pipe_sequence
-                              command: (command
-                                body: (simple_command
-                                  name: (cmd_name
-                                    (word
-                                      (literal)))))))))
-                      terminator: (separator
-                        operator: (separator_op)))
-                    body: (do_group
-                      (do_keyword)
-                      body: (compound_list
-                        body: (term
-                          and_or: (and_or
-                            pipeline: (pipeline
-                              sequence: (pipe_sequence
-                                command: (command
-                                  body: (simple_command
-                                    name: (cmd_name
-                                      (word
-                                        (literal)))))))))
-                        terminator: (separator
-                          operator: (separator_op)))
-                      (done_keyword)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-reserved spellings remain for variable names and iteration words
+Reserved spellings remain for variable names and iteration words
 ==================
 
 for in in if then do; do printf "$in"; done
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -406,12 +251,12 @@ for in in if then do; do printf "$in"; done
     (newline_list)))
 
 ==================
-for wordlists keep reserved closer spellings as words
+The for wordlists keep reserved closer spellings as words
 ==================
 
 for item in fi then elif else in do done esac; do :; done
 
-------------------
+---
 
 (program
   (linebreak
@@ -466,33 +311,12 @@ for item in fi then elif else in do done esac; do :; done
     (newline_list)))
 
 ==================
-for loop variables must be POSIX names
-:error
-==================
-
-for bad-name; do :; done
-
-------------------
-
-
-
-==================
-a number sign directly after a for loop name does not start a comment
-:error
-==================
-
-for item#comment
-do :; done
-
-------------------
-
-==================
-implicit for iteration permits a newline before its semicolon
+Implicit for iteration permits a newline before its semicolon
 ==================
 for x
 ; do :; done
 
-------------------
+---
 
 (program
   commands: (complete_commands
@@ -506,7 +330,8 @@ for x
                   (for_clause
                     (for_keyword)
                     name: (name)
-                    (linebreak (newline_list))
+                    (linebreak
+                      (newline_list))
                     separator: (sequential_sep)
                     body: (do_group
                       (do_keyword)
@@ -523,10 +348,11 @@ for x
                         terminator: (separator
                           operator: (separator_op)))
                       (done_keyword)))))))))))
-  trailing: (linebreak (newline_list)))
+  trailing: (linebreak
+    (newline_list)))
 
 ==================
-implicit for iteration preserves comments and blank lines before a semicolon
+Implicit for iteration preserves comments and blank lines before a semicolon
 ==================
 for x # header
 
@@ -534,7 +360,7 @@ for x # header
   ;
 do :; done
 
-------------------
+---
 
 (program
   commands: (complete_commands
@@ -548,8 +374,15 @@ do :; done
                   (for_clause
                     (for_keyword)
                     name: (name)
-                    (linebreak (newline_list (comment (comment_text)) (comment (comment_text))))
-                    separator: (sequential_sep linebreak: (linebreak (newline_list)))
+                    (linebreak
+                      (newline_list
+                        (comment
+                          (comment_text))
+                        (comment
+                          (comment_text))))
+                    separator: (sequential_sep
+                      linebreak: (linebreak
+                        (newline_list)))
                     body: (do_group
                       (do_keyword)
                       body: (compound_list
@@ -565,32 +398,207 @@ do :; done
                         terminator: (separator
                           operator: (separator_op)))
                       (done_keyword)))))))))))
-  trailing: (linebreak (newline_list)))
+  trailing: (linebreak
+    (newline_list)))
 
 ==================
-an explicit for word list rejects a semicolon after its newline
+The for clauses retain an explicitly empty word list
+==================
+
+for item in; do :; done
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (compound_command
+                  (for_clause
+                    (for_keyword)
+                    name: (name)
+                    in: (in
+                      (in_keyword))
+                    separator: (sequential_sep)
+                    body: (do_group
+                      (do_keyword)
+                      body: (compound_list
+                        body: (term
+                          and_or: (and_or
+                            pipeline: (pipeline
+                              sequence: (pipe_sequence
+                                command: (command
+                                  body: (simple_command
+                                    name: (cmd_name
+                                      (word
+                                        (literal)))))))))
+                        terminator: (separator
+                          operator: (separator_op)))
+                      (done_keyword)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+The for loop variables must be POSIX names
+:error
+==================
+
+for bad-name; do :; done
+
+---
+
+==================
+A number sign directly after a for loop name does not start a comment
+:error
+==================
+
+for item#comment
+do :; done
+
+---
+
+==================
+An explicit for word list rejects a semicolon after its newline
 :error
 ==================
 for x in a
 ; do :; done
 
-------------------
+---
 
 ==================
-an explicitly empty for word list rejects a semicolon after its newline
+An explicitly empty for word list rejects a semicolon after its newline
 :error
 ==================
 for x in
 ; do :; done
 
-------------------
+---
 
 ==================
-implicit for iteration rejects a second semicolon after a newline
+Implicit for iteration rejects a second semicolon after a newline
 :error
 ==================
 for x
 ;
 ; do :; done
 
-------------------
+---
+
+==================
+The while conditions and do bodies retain separate compound lists
+==================
+
+while first | second
+do
+  body
+done
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (compound_command
+                  (while_clause
+                    (while_keyword)
+                    condition: (compound_list
+                      body: (term
+                        and_or: (and_or
+                          pipeline: (pipeline
+                            sequence: (pipe_sequence
+                              command: (command
+                                body: (simple_command
+                                  name: (cmd_name
+                                    (word
+                                      (literal)))))
+                              command: (command
+                                body: (simple_command
+                                  name: (cmd_name
+                                    (word
+                                      (literal)))))))))
+                      terminator: (separator
+                        newlines: (newline_list)))
+                    body: (do_group
+                      (do_keyword)
+                      body: (compound_list
+                        leading: (linebreak
+                          (newline_list))
+                        body: (term
+                          and_or: (and_or
+                            pipeline: (pipeline
+                              sequence: (pipe_sequence
+                                command: (command
+                                  body: (simple_command
+                                    name: (cmd_name
+                                      (word
+                                        (literal)))))))))
+                        terminator: (separator
+                          newlines: (newline_list)))
+                      (done_keyword)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+The until conditions and do bodies retain separate compound lists
+==================
+
+until ready; do wait; done
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (compound_command
+                  (until_clause
+                    (until_keyword)
+                    condition: (compound_list
+                      body: (term
+                        and_or: (and_or
+                          pipeline: (pipeline
+                            sequence: (pipe_sequence
+                              command: (command
+                                body: (simple_command
+                                  name: (cmd_name
+                                    (word
+                                      (literal)))))))))
+                      terminator: (separator
+                        operator: (separator_op)))
+                    body: (do_group
+                      (do_keyword)
+                      body: (compound_list
+                        body: (term
+                          and_or: (and_or
+                            pipeline: (pipeline
+                              sequence: (pipe_sequence
+                                command: (command
+                                  body: (simple_command
+                                    name: (cmd_name
+                                      (word
+                                        (literal)))))))))
+                        terminator: (separator
+                          operator: (separator_op)))
+                      (done_keyword)))))))))))
+  trailing: (linebreak
+    (newline_list)))

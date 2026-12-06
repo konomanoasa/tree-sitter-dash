@@ -1,11 +1,11 @@
 ==================
-single quotes preserve literal multiline source
+Single quotes preserve literal multiline source
 ==================
 
 printf 'a b
 ;$HOME\still'
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -29,12 +29,54 @@ printf 'a b
     (newline_list)))
 
 ==================
-double quotes expose escapes and parameter expansions
+Dollar single quotes expose escapes and multiline text
+==================
+
+printf $'a\nb\'c\\d\x41\101\cA\q\
+tail'
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (dollar_single_quoted
+                        (dollar_single_quote_text)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_text)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_text)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_text)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_text))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Double quotes expose escapes and parameter expansions
 ==================
 
 printf "a\$b\\c\q ${name}"
 
-------------------
+---
 
 (program
   (linebreak
@@ -64,12 +106,12 @@ printf "a\$b\\c\q ${name}"
     (newline_list)))
 
 ==================
-dollar single quotes preserve internal separators
+Dollar single quotes preserve internal separators
 ==================
 
 printf $'a b;\'c' tail
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -97,54 +139,118 @@ printf $'a b;\'c' tail
     (newline_list)))
 
 ==================
-dollar single quotes expose escapes and multiline text
+Inherited double quotes keep dollar-single-quote source literal
 ==================
 
-printf $'a\nb\'c\\d\x41\101\cA\q\
-tail'
+echo "$'text'"
 
-------------------
+---
 
 (program
-  leading: (linebreak
+  (linebreak
     (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
+  (complete_commands
+    (complete_command
+      (list
+        (and_or
+          (pipeline
+            (pipe_sequence
+              (command
+                (simple_command
+                  (cmd_name
                     (word
                       (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (dollar_single_quoted
-                        (dollar_single_quote_text)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_text)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_text)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_text)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_text))))))))))))
-  trailing: (linebreak
+                  (cmd_suffix
+                    (word
+                      (double_quoted
+                        (double_quote_text))))))))))))
+  (linebreak
     (newline_list)))
 
 ==================
-dollar single quote control escapes retain their delimiter value
+Single quote
+:cst
+==================
+: 'ab\
+cd'
+
+---
+
+0:0 - 2:0   program
+0:0 - 1:3     commands: complete_commands
+0:0 - 1:3       command: complete_command
+0:0 - 1:3         body: list
+0:0 - 1:3           and_or: and_or
+0:0 - 1:3             pipeline: pipeline
+0:0 - 1:3               sequence: pipe_sequence
+0:0 - 1:3                 command: command
+0:0 - 1:3                   body: simple_command
+0:0 - 0:1                     name: cmd_name
+0:0 - 0:1                       word
+0:0 - 0:1                         literal `:`
+0:1 - 1:3                     suffix: cmd_suffix
+0:2 - 1:3                       word: word
+0:2 - 1:3                         single_quoted
+0:2 - 0:3                           "'"
+0:3 - 1:2                           single_quote_content
+0:3 - 0:7                             `ab\\\n`
+1:3 - 1:2                             `cd`
+1:2 - 1:3                           "'"
+1:3 - 2:0     trailing: linebreak
+1:3 - 2:0       newline_list
+1:3 - 2:0         "\n"
+
+==================
+Dollar single quote
+:cst
+==================
+: $'ab\
+cd'
+
+---
+
+0:0 - 2:0   program
+0:0 - 1:3     commands: complete_commands
+0:0 - 1:3       command: complete_command
+0:0 - 1:3         body: list
+0:0 - 1:3           and_or: and_or
+0:0 - 1:3             pipeline: pipeline
+0:0 - 1:3               sequence: pipe_sequence
+0:0 - 1:3                 command: command
+0:0 - 1:3                   body: simple_command
+0:0 - 0:1                     name: cmd_name
+0:0 - 0:1                       word
+0:0 - 0:1                         literal `:`
+0:1 - 1:3                     suffix: cmd_suffix
+0:2 - 1:3                       word: word
+0:2 - 1:3                         dollar_single_quoted
+0:2 - 0:3                           "$"
+0:3 - 0:4                           "'"
+0:4 - 0:6                           dollar_single_quote_text `ab`
+0:6 - 1:0                           dollar_single_quote_escape
+0:6 - 0:8                             `\\\n`
+1:0 - 1:2                           dollar_single_quote_text `cd`
+1:2 - 1:3                           "'"
+1:3 - 2:0     trailing: linebreak
+1:3 - 2:0       newline_list
+1:3 - 2:0         "\n"
+
+==================
+Unterminated double quote
+:error
+==================
+echo "open
+after
+
+---
+
+==================
+Dollar single quote control escapes retain their delimiter value
 ==================
 
 printf $'\c\\'
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -168,12 +274,12 @@ printf $'\c\\'
     (newline_list)))
 
 ==================
-dollar single quote control escapes take a lone backslash operand
+Dollar single quote control escapes take a lone backslash operand
 ==================
 
 printf $'\c\q'
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -198,98 +304,14 @@ printf $'\c\q'
     (newline_list)))
 
 ==================
-dollar single quote unicode escapes accept surrogate and out-of-range values
-==================
-
-printf $'\ud800\U00110000'
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (dollar_single_quoted
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape))))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-empty and concatenated quotes still form source words
-==================
-
-printf '' "" pre''post "a"'b'c#tail # ignored
-next
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (single_quoted))
-                    word: (word
-                      (double_quoted))
-                    word: (word
-                      (literal)
-                      (single_quoted)
-                      (literal))
-                    word: (word
-                      (double_quoted
-                        (double_quote_text))
-                      (single_quoted
-                        (single_quote_content))
-                      (literal))))))))))
-    separator: (newline_list
-      (comment
-        (comment_text)))
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-quoted and escaped separators stay inside one source word
+Quoted and escaped separators stay inside one source word
 ==================
 
 printf 'a b;c#d'#suffix "e
 f|g" a\ b c\;d \#literal
 next
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -339,41 +361,12 @@ next
     (newline_list)))
 
 ==================
-inherited double quotes keep dollar-single-quote source literal
-==================
-
-echo "$'text'"
-
-------------------
-
-(program
-  (linebreak
-    (newline_list))
-  (complete_commands
-    (complete_command
-      (list
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (simple_command
-                  (cmd_name
-                    (word
-                      (literal)))
-                  (cmd_suffix
-                    (word
-                      (double_quoted
-                        (double_quote_text))))))))))))
-  (linebreak
-    (newline_list)))
-
-==================
-double-quoted content escape runs stay quoted text
+Double-quoted content escape runs stay quoted text
 ==================
 
 x=`echo "a\\\`b"`
 
-------------------
+---
 
 (program
   (linebreak
@@ -413,12 +406,12 @@ x=`echo "a\\\`b"`
     (newline_list)))
 
 ==================
-backquotes fold dollar-single-quote escapes before finding the closing quote
+Backquotes fold dollar-single-quote escapes before finding the closing quote
 ==================
 
 : `: $'\\''`
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -457,12 +450,12 @@ backquotes fold dollar-single-quote escapes before finding the closing quote
     (newline_list)))
 
 ==================
-backquote double-quoted tails distinguish literal and parameter brace escapes
+Backquote double-quoted tails distinguish literal and parameter brace escapes
 ==================
 
 : `: "\a" "\}" "${x:-\}}"`
 
-------------------
+---
 
 (program
   (linebreak
@@ -511,12 +504,12 @@ backquote double-quoted tails distinguish literal and parameter brace escapes
     (newline_list)))
 
 ==================
-hexadecimal quote escapes stop after two digits and octal after three
+Hexadecimal quote escapes stop after two digits and octal after three
 ==================
 
 : $'\x123' $'\xABCDEf' $'\1234'
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -549,7 +542,91 @@ hexadecimal quote escapes stop after two digits and octal after three
     (newline_list)))
 
 ==================
-literal line continuations
+Dollar single quote unicode escapes accept surrogate and out-of-range values
+==================
+
+printf $'\ud800\U00110000'
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (dollar_single_quoted
+                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Empty and concatenated quotes still form source words
+==================
+
+printf '' "" pre''post "a"'b'c#tail # ignored
+next
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (single_quoted))
+                    word: (word
+                      (double_quoted))
+                    word: (word
+                      (literal)
+                      (single_quoted)
+                      (literal))
+                    word: (word
+                      (double_quoted
+                        (double_quote_text))
+                      (single_quoted
+                        (single_quote_content))
+                      (literal))))))))))
+    separator: (newline_list
+      (comment
+        (comment_text)))
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Literal line continuations
 :cst
 ==================
 printf '%s\n' 'single\
@@ -560,7 +637,7 @@ quoted\
 body
 EOF
 
-------------------
+---
 
 0:0  - 7:0    program
 0:0  - 3:11     commands: complete_commands
@@ -625,80 +702,3 @@ EOF
 5:0  - 5:4                quoted_here_document_text `body`
 6:0  - 7:0              end: here_document_end
 6:0  - 6:3                here_document_end_text `EOF`
-
-==================
-single quote
-:cst
-==================
-: 'ab\
-cd'
-
-------------------
-
-0:0 - 2:0   program
-0:0 - 1:3     commands: complete_commands
-0:0 - 1:3       command: complete_command
-0:0 - 1:3         body: list
-0:0 - 1:3           and_or: and_or
-0:0 - 1:3             pipeline: pipeline
-0:0 - 1:3               sequence: pipe_sequence
-0:0 - 1:3                 command: command
-0:0 - 1:3                   body: simple_command
-0:0 - 0:1                     name: cmd_name
-0:0 - 0:1                       word
-0:0 - 0:1                         literal `:`
-0:1 - 1:3                     suffix: cmd_suffix
-0:2 - 1:3                       word: word
-0:2 - 1:3                         single_quoted
-0:2 - 0:3                           "'"
-0:3 - 1:2                           single_quote_content
-0:3 - 0:7                             `ab\\\n`
-1:3 - 1:2                             `cd`
-1:2 - 1:3                           "'"
-1:3 - 2:0     trailing: linebreak
-1:3 - 2:0       newline_list
-1:3 - 2:0         "\n"
-
-==================
-dollar single quote
-:cst
-==================
-: $'ab\
-cd'
-
-------------------
-
-0:0 - 2:0   program
-0:0 - 1:3     commands: complete_commands
-0:0 - 1:3       command: complete_command
-0:0 - 1:3         body: list
-0:0 - 1:3           and_or: and_or
-0:0 - 1:3             pipeline: pipeline
-0:0 - 1:3               sequence: pipe_sequence
-0:0 - 1:3                 command: command
-0:0 - 1:3                   body: simple_command
-0:0 - 0:1                     name: cmd_name
-0:0 - 0:1                       word
-0:0 - 0:1                         literal `:`
-0:1 - 1:3                     suffix: cmd_suffix
-0:2 - 1:3                       word: word
-0:2 - 1:3                         dollar_single_quoted
-0:2 - 0:3                           "$"
-0:3 - 0:4                           "'"
-0:4 - 0:6                           dollar_single_quote_text `ab`
-0:6 - 1:0                           dollar_single_quote_escape
-0:6 - 0:8                             `\\\n`
-1:0 - 1:2                           dollar_single_quote_text `cd`
-1:2 - 1:3                           "'"
-1:3 - 2:0     trailing: linebreak
-1:3 - 2:0       newline_list
-1:3 - 2:0         "\n"
-
-==================
-unterminated double quote
-:error
-==================
-echo "open
-after
-
-------------------

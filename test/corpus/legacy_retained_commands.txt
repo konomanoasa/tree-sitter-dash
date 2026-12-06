@@ -1,90 +1,5 @@
 ==================
-retained body word has only local arguments in a pipeline
-==================
-
-: `cat <<A <<B)word
-A
-$(arg | next)
-B
-`
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (backquote_substitution
-                        body: (backquote_substitution_body
-                          (complete_commands
-                            command: (complete_command
-                              body: (list
-                                and_or: (and_or
-                                  pipeline: (pipeline
-                                    sequence: (pipe_sequence
-                                      command: (command
-                                        body: (simple_command
-                                          name: (cmd_name
-                                            (word
-                                              (literal)))
-                                          suffix: (cmd_suffix
-                                            redirect: (io_redirect
-                                              body: (io_here
-                                                operator: (dless)
-                                                end: (here_end
-                                                  word: (here_end_text))))
-                                            redirect: (io_redirect
-                                              body: (io_here
-                                                operator: (dless)
-                                                end: (here_end
-                                                  word: (here_end_text))))))))))))))
-                        remainder: (backquote_remainder
-                          text: (backquote_remainder_text)
-                          (here_document_sequence
-                            document: (here_document
-                              body: (here_document_body
-                                (here_document_text))
-                              end: (here_document_end
-                                (here_document_end_text)))
-                            document: (here_document
-                              body: (here_document_body
-                                (command_substitution
-                                  body: (command_substitution_body
-                                    (complete_commands
-                                      command: (complete_command
-                                        body: (list
-                                          and_or: (and_or
-                                            pipeline: (pipeline
-                                              sequence: (pipe_sequence
-                                                command: (command
-                                                  body: (simple_command
-                                                    suffix: (cmd_suffix
-                                                      word: (word
-                                                        (literal)))))
-                                                command: (command
-                                                  body: (simple_command
-                                                    name: (cmd_name
-                                                      (word
-                                                        (literal))))))))))))))
-                              end: (here_document_end
-                                (here_document_end_text))))))))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-retained quoted assignment precedes a local prefix and command word
+Retained quoted assignment precedes a local prefix and command word
 ==================
 
 : `cat <<'A' <<B)v=old
@@ -93,7 +8,7 @@ $(n=new printf X)
 B
 `
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -172,13 +87,13 @@ B
     (newline_list)))
 
 ==================
-retained opening parenthesis belongs to the preceding remainder
+Retained opening parenthesis belongs to the preceding remainder
 ==================
 
 : `cat <<A($(printf X))
 `
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -248,96 +163,7 @@ retained opening parenthesis belongs to the preceding remainder
     (newline_list)))
 
 ==================
-empty retained body permits a function with no local name
-==================
-
-: `cat <<A <<B)A
-$( () { :; })
-B
-`
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (backquote_substitution
-                        body: (backquote_substitution_body
-                          (complete_commands
-                            command: (complete_command
-                              body: (list
-                                and_or: (and_or
-                                  pipeline: (pipeline
-                                    sequence: (pipe_sequence
-                                      command: (command
-                                        body: (simple_command
-                                          name: (cmd_name
-                                            (word
-                                              (literal)))
-                                          suffix: (cmd_suffix
-                                            redirect: (io_redirect
-                                              body: (io_here
-                                                operator: (dless)
-                                                end: (here_end
-                                                  word: (here_end_text))))
-                                            redirect: (io_redirect
-                                              body: (io_here
-                                                operator: (dless)
-                                                end: (here_end
-                                                  word: (here_end_text))))))))))))))
-                        remainder: (backquote_remainder
-                          text: (backquote_remainder_text)
-                          (here_document_sequence
-                            document: (here_document
-                              end: (here_document_end
-                                (here_document_end_text)))
-                            document: (here_document
-                              body: (here_document_body
-                                (command_substitution
-                                  body: (command_substitution_body
-                                    (complete_commands
-                                      command: (complete_command
-                                        body: (list
-                                          and_or: (and_or
-                                            pipeline: (pipeline
-                                              sequence: (pipe_sequence
-                                                command: (command
-                                                  body: (function_definition
-                                                    body: (function_body
-                                                      body: (compound_command
-                                                        (brace_group
-                                                          body: (compound_list
-                                                            body: (term
-                                                              and_or: (and_or
-                                                                pipeline: (pipeline
-                                                                  sequence: (pipe_sequence
-                                                                    command: (command
-                                                                      body: (simple_command
-                                                                        name: (cmd_name
-                                                                          (word
-                                                                            (literal)))))))))
-                                                            terminator: (separator
-                                                              operator: (separator_op)))))))))))))))))
-                              end: (here_document_end
-                                (here_document_end_text))))))))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-compound remainder supplies an if without a local opening keyword
+Compound remainder supplies an if without a local opening keyword
 ==================
 
 : `(cat <<A)if
@@ -345,7 +171,7 @@ $(:; then :; fi)$(later)
 A
 `
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -452,7 +278,7 @@ A
     (newline_list)))
 
 ==================
-a retained command owns the newline before the next modern command
+A retained command owns the newline before the next modern command
 ==================
 
 : `(cat <<A)probe
@@ -462,7 +288,7 @@ next
 A
 `
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -535,7 +361,7 @@ A
     (newline_list)))
 
 ==================
-a retained command owns a comment separator before the next legacy command
+A retained command owns a comment separator before the next legacy command
 ==================
 
 : `(cat <<A)probe
@@ -545,7 +371,7 @@ next
 A
 `
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -620,7 +446,7 @@ A
     (newline_list)))
 
 ==================
-a retained right brace ends the legacy consumer before its physical commands
+A retained right brace ends the legacy consumer before its physical commands
 ==================
 
 : `(cat <<A)}
@@ -628,7 +454,7 @@ a retained right brace ends the legacy consumer before its physical commands
 A
 `
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -688,7 +514,181 @@ A
     (newline_list)))
 
 ==================
-a retained right brace cannot start an empty modern substitution
+Retained body word has only local arguments in a pipeline
+==================
+
+: `cat <<A <<B)word
+A
+$(arg | next)
+B
+`
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (backquote_substitution
+                        body: (backquote_substitution_body
+                          (complete_commands
+                            command: (complete_command
+                              body: (list
+                                and_or: (and_or
+                                  pipeline: (pipeline
+                                    sequence: (pipe_sequence
+                                      command: (command
+                                        body: (simple_command
+                                          name: (cmd_name
+                                            (word
+                                              (literal)))
+                                          suffix: (cmd_suffix
+                                            redirect: (io_redirect
+                                              body: (io_here
+                                                operator: (dless)
+                                                end: (here_end
+                                                  word: (here_end_text))))
+                                            redirect: (io_redirect
+                                              body: (io_here
+                                                operator: (dless)
+                                                end: (here_end
+                                                  word: (here_end_text))))))))))))))
+                        remainder: (backquote_remainder
+                          text: (backquote_remainder_text)
+                          (here_document_sequence
+                            document: (here_document
+                              body: (here_document_body
+                                (here_document_text))
+                              end: (here_document_end
+                                (here_document_end_text)))
+                            document: (here_document
+                              body: (here_document_body
+                                (command_substitution
+                                  body: (command_substitution_body
+                                    (complete_commands
+                                      command: (complete_command
+                                        body: (list
+                                          and_or: (and_or
+                                            pipeline: (pipeline
+                                              sequence: (pipe_sequence
+                                                command: (command
+                                                  body: (simple_command
+                                                    suffix: (cmd_suffix
+                                                      word: (word
+                                                        (literal)))))
+                                                command: (command
+                                                  body: (simple_command
+                                                    name: (cmd_name
+                                                      (word
+                                                        (literal))))))))))))))
+                              end: (here_document_end
+                                (here_document_end_text))))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Empty retained body permits a function with no local name
+==================
+
+: `cat <<A <<B)A
+$( () { :; })
+B
+`
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (backquote_substitution
+                        body: (backquote_substitution_body
+                          (complete_commands
+                            command: (complete_command
+                              body: (list
+                                and_or: (and_or
+                                  pipeline: (pipeline
+                                    sequence: (pipe_sequence
+                                      command: (command
+                                        body: (simple_command
+                                          name: (cmd_name
+                                            (word
+                                              (literal)))
+                                          suffix: (cmd_suffix
+                                            redirect: (io_redirect
+                                              body: (io_here
+                                                operator: (dless)
+                                                end: (here_end
+                                                  word: (here_end_text))))
+                                            redirect: (io_redirect
+                                              body: (io_here
+                                                operator: (dless)
+                                                end: (here_end
+                                                  word: (here_end_text))))))))))))))
+                        remainder: (backquote_remainder
+                          text: (backquote_remainder_text)
+                          (here_document_sequence
+                            document: (here_document
+                              end: (here_document_end
+                                (here_document_end_text)))
+                            document: (here_document
+                              body: (here_document_body
+                                (command_substitution
+                                  body: (command_substitution_body
+                                    (complete_commands
+                                      command: (complete_command
+                                        body: (list
+                                          and_or: (and_or
+                                            pipeline: (pipeline
+                                              sequence: (pipe_sequence
+                                                command: (command
+                                                  body: (function_definition
+                                                    body: (function_body
+                                                      body: (compound_command
+                                                        (brace_group
+                                                          body: (compound_list
+                                                            body: (term
+                                                              and_or: (and_or
+                                                                pipeline: (pipeline
+                                                                  sequence: (pipe_sequence
+                                                                    command: (command
+                                                                      body: (simple_command
+                                                                        name: (cmd_name
+                                                                          (word
+                                                                            (literal)))))))))
+                                                            terminator: (separator
+                                                              operator: (separator_op)))))))))))))))))
+                              end: (here_document_end
+                                (here_document_end_text))))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+A retained right brace cannot start an empty modern substitution
 :error
 ==================
 
@@ -697,10 +697,10 @@ $()
 A
 `
 
-------------------
+---
 
 ==================
-a retained in cannot be skipped by an empty legacy substitution
+A retained in cannot be skipped by an empty legacy substitution
 :error
 ==================
 
@@ -709,10 +709,10 @@ a retained in cannot be skipped by an empty legacy substitution
 A
 `
 
-------------------
+---
 
 ==================
-a retained in cannot be skipped by a legacy command word
+A retained in cannot be skipped by a legacy command word
 :error
 ==================
 
@@ -721,10 +721,10 @@ a retained in cannot be skipped by a legacy command word
 A
 `
 
-------------------
+---
 
 ==================
-a retained in cannot be skipped by a legacy assignment
+A retained in cannot be skipped by a legacy assignment
 :error
 ==================
 
@@ -733,4 +733,4 @@ a retained in cannot be skipped by a legacy assignment
 A
 `
 
-------------------
+---

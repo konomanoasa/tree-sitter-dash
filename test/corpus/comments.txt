@@ -1,54 +1,12 @@
 ==================
-hash starts a comment only at a token boundary
-==================
-
-echo value#suffix # ignored
-next
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (literal))))))))))
-    separator: (newline_list
-      (comment
-        (comment_text)))
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-pending here-documents preserve a quoted word's hash suffix before a real comment
+Pending here-documents preserve a quoted word's hash suffix before a real comment
 ==================
 
 cat <<EOF; echo "$@"# c # actual
 BODY
 EOF
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -100,95 +58,7 @@ EOF
             (here_document_end_text)))))))
 
 ==================
-leading and trailing layout is not part of a comment node
-==================
-
-  # leading
-echo value  # trailing
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list
-      (comment
-        (comment_text))))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (literal)))))))))))
-  trailing: (linebreak
-    (newline_list
-      (comment
-        (comment_text)))))
-
-==================
-list separators make an adjacent hash a comment
-==================
-
-first;# after the first command
-second &# after the second command
-third
-
-------------------
-
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))))))))
-      terminator: (separator_op))
-    separator: (newline_list
-      (comment
-        (comment_text)))
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))))))))
-      terminator: (separator_op))
-    separator: (newline_list
-      (comment
-        (comment_text)))
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))))))))))
-  trailing: (linebreak
-    (newline_list)))
-
-==================
-comments and linebreaks separate compound command parts
+Comments and linebreaks separate compound command parts
 ==================
 
 if # before the condition
@@ -209,7 +79,7 @@ in # before the first pattern
     ;;
 esac
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -375,97 +245,7 @@ esac
     (newline_list)))
 
 ==================
-a trailing comment after a completed line may end the input
-==================
-
-printf value
-# comment at EOF
-------------------
-
-(program
-  (linebreak
-    (newline_list))
-  (complete_commands
-    (complete_command
-      (list
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (simple_command
-                  (cmd_name
-                    (word
-                      (literal)))
-                  (cmd_suffix
-                    (word
-                      (literal)))))))))))
-  (linebreak
-    (newline_list))
-  (comment
-    (comment_text)))
-
-==================
-a blank-led trailing comment may end the input
-==================
-
-printf value
-  # comment at EOF
-------------------
-
-(program
-  (linebreak
-    (newline_list))
-  (complete_commands
-    (complete_command
-      (list
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (simple_command
-                  (cmd_name
-                    (word
-                      (literal)))
-                  (cmd_suffix
-                    (word
-                      (literal)))))))))))
-  (linebreak
-    (newline_list))
-  (comment
-    (comment_text)))
-
-==================
-nul comment
-:cst
-==================
-#a b
-next
-
-------------------
-
-0:0 - 2:0   program
-0:0 - 1:0     leading: linebreak
-0:0 - 1:0       newline_list
-0:0 - 0:4         comment
-0:0 - 0:4           comment_text `#a\0b`
-0:4 - 1:0         "\n"
-1:0 - 1:4     commands: complete_commands
-1:0 - 1:4       command: complete_command
-1:0 - 1:4         body: list
-1:0 - 1:4           and_or: and_or
-1:0 - 1:4             pipeline: pipeline
-1:0 - 1:4               sequence: pipe_sequence
-1:0 - 1:4                 command: command
-1:0 - 1:4                   body: simple_command
-1:0 - 1:4                     name: cmd_name
-1:0 - 1:4                       word
-1:0 - 1:4                         literal `next`
-1:4 - 2:0     trailing: linebreak
-1:4 - 2:0       newline_list
-1:4 - 2:0         "\n"
-
-==================
-comments
+Comments
 :cst
 ==================
   # leading
@@ -474,7 +254,7 @@ cat <<EOF # declaration
 body
 EOF
 
-------------------
+---
 
 0:0  - 5:0    program
 0:0  - 1:0      leading: linebreak
@@ -527,13 +307,13 @@ EOF
 4:0  - 4:3                here_document_end_text `EOF`
 
 ==================
-native comment
+Native comment
 :cst
 ==================
 #ab\
 word
 
-------------------
+---
 
 0:0 - 2:0   program
 0:0 - 1:0     leading: linebreak
@@ -557,7 +337,227 @@ word
 1:4 - 2:0         "\n"
 
 ==================
-nul here document
+Hash starts a comment only at a token boundary
+==================
+
+echo value#suffix # ignored
+next
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (literal))))))))))
+    separator: (newline_list
+      (comment
+        (comment_text)))
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Leading and trailing layout is not part of a comment node
+==================
+
+  # leading
+echo value  # trailing
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list
+      (comment
+        (comment_text))))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list
+      (comment
+        (comment_text)))))
+
+==================
+List separators make an adjacent hash a comment
+==================
+
+first;# after the first command
+second &# after the second command
+third
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))))))))
+      terminator: (separator_op))
+    separator: (newline_list
+      (comment
+        (comment_text)))
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))))))))
+      terminator: (separator_op))
+    separator: (newline_list
+      (comment
+        (comment_text)))
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+A trailing comment after a completed line may end the input
+==================
+
+printf value
+# comment at EOF
+---
+
+(program
+  (linebreak
+    (newline_list))
+  (complete_commands
+    (complete_command
+      (list
+        (and_or
+          (pipeline
+            (pipe_sequence
+              (command
+                (simple_command
+                  (cmd_name
+                    (word
+                      (literal)))
+                  (cmd_suffix
+                    (word
+                      (literal)))))))))))
+  (linebreak
+    (newline_list))
+  (comment
+    (comment_text)))
+
+==================
+A blank-led trailing comment may end the input
+==================
+
+printf value
+  # comment at EOF
+---
+
+(program
+  (linebreak
+    (newline_list))
+  (complete_commands
+    (complete_command
+      (list
+        (and_or
+          (pipeline
+            (pipe_sequence
+              (command
+                (simple_command
+                  (cmd_name
+                    (word
+                      (literal)))
+                  (cmd_suffix
+                    (word
+                      (literal)))))))))))
+  (linebreak
+    (newline_list))
+  (comment
+    (comment_text)))
+
+==================
+NUL comment
+:cst
+==================
+#a b
+next
+
+---
+
+0:0 - 2:0   program
+0:0 - 1:0     leading: linebreak
+0:0 - 1:0       newline_list
+0:0 - 0:4         comment
+0:0 - 0:4           comment_text `#a\0b`
+0:4 - 1:0         "\n"
+1:0 - 1:4     commands: complete_commands
+1:0 - 1:4       command: complete_command
+1:0 - 1:4         body: list
+1:0 - 1:4           and_or: and_or
+1:0 - 1:4             pipeline: pipeline
+1:0 - 1:4               sequence: pipe_sequence
+1:0 - 1:4                 command: command
+1:0 - 1:4                   body: simple_command
+1:0 - 1:4                     name: cmd_name
+1:0 - 1:4                       word
+1:0 - 1:4                         literal `next`
+1:4 - 2:0     trailing: linebreak
+1:4 - 2:0       newline_list
+1:4 - 2:0         "\n"
+
+==================
+NUL here document
 :cst
 ==================
 cat <<EOF #a b
@@ -565,7 +565,7 @@ body
 EOF
 after
 
-------------------
+---
 
 0:0  - 4:0    program
 0:0  - 3:5      commands: complete_commands

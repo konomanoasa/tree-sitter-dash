@@ -1,5 +1,5 @@
 ==================
-case alternatives reuse pattern source nodes
+Case alternatives reuse pattern source nodes
 ==================
 
 case "$value" in
@@ -8,7 +8,7 @@ case "$value" in
   ${prefix}*) printf expanded ;;
 esac
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -115,12 +115,12 @@ esac
     (newline_list)))
 
 ==================
-reserved spellings remain case values and pattern words
+Reserved spellings remain case values and pattern words
 ==================
 
 case case in in) :;; esac
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -160,14 +160,14 @@ case case in in) :;; esac
     (newline_list)))
 
 ==================
-case pattern words absorb interior number signs
+Case pattern words absorb interior number signs
 ==================
 
 case x in
   p#q | "r"#s) : ;;
 esac
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -215,14 +215,14 @@ esac
     (newline_list)))
 
 ==================
-case patterns allow layout before their closing parenthesis
+Case patterns allow layout before their closing parenthesis
 ==================
 
 case value in
   one | two   ) printf match ;;
 esac
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -271,19 +271,17 @@ esac
     (newline_list)))
 
 ==================
-case rejects a fallthrough separator
+Case rejects a fallthrough separator
 :error
 ==================
 case x in x) : ;& esac
 
-------------------
-
-
+---
 
 ==================
-case rejects a retesting separator
+Case rejects a retesting separator
 :error
 ==================
 case x in x) : ;;& esac
 
-------------------
+---

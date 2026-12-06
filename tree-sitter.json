@@ -7,7 +7,6 @@
       "scope": "source.dash",
       "path": ".",
       "file-types": ["dash"],
-      "injection-regex": "^dash$",
       "highlights": "queries/highlights.scm",
       "external-files": [
         "src/arithmetic.h",

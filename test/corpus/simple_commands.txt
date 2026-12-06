@@ -1,10 +1,10 @@
 ==================
-blank-delimited words remain one command
+Blank-delimited words remain one command
 ==================
 
 read -d : value
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -31,12 +31,12 @@ read -d : value
     (newline_list)))
 
 ==================
-a dot utility name remains a command name
+A dot utility name remains a command name
 ==================
 
 .
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -56,12 +56,12 @@ a dot utility name remains a command name
     (newline_list)))
 
 ==================
-a bracket utility name remains a command name
+A bracket utility name remains a command name
 ==================
 
 [ value ]
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -86,12 +86,12 @@ a bracket utility name remains a command name
     (newline_list)))
 
 ==================
-quoted command names retain their word structure
+Quoted command names retain their word structure
 ==================
 
 "printf" value
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -115,12 +115,12 @@ quoted command names retain their word structure
     (newline_list)))
 
 ==================
-expanded command names retain their word structure
+Expanded command names retain their word structure
 ==================
 
 ${runner} value
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -144,12 +144,12 @@ ${runner} value
     (newline_list)))
 
 ==================
-quoted escaped and literal hyphen-prefixed arguments retain source structure
+Quoted escaped and literal hyphen-prefixed arguments retain source structure
 ==================
 
 tool '-x' \-x "--long" --long
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -181,12 +181,12 @@ tool '-x' \-x "--long" --long
     (newline_list)))
 
 ==================
-hyphen-prefixed words retain concatenated source parts
+Hyphen-prefixed words retain concatenated source parts
 ==================
 
 tool --long'' -x${suffix} --long
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -216,12 +216,12 @@ tool --long'' -x${suffix} --long
     (newline_list)))
 
 ==================
-reserved words remain literal command arguments
+Reserved words remain literal command arguments
 ==================
 
 printf if then elif else fi for in do done case esac while until
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -268,12 +268,12 @@ printf if then elif else fi for in do done case esac while until
     (newline_list)))
 
 ==================
-reserved word prefixes remain ordinary command names
+Reserved word prefixes remain ordinary command names
 ==================
 
 ifconfig then_value for-ever while2
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -300,12 +300,12 @@ ifconfig then_value for-ever while2
     (newline_list)))
 
 ==================
-brace prefixes remain ordinary command words
+Brace prefixes remain ordinary command words
 ==================
 
 {suffix }suffix
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -328,12 +328,12 @@ brace prefixes remain ordinary command words
     (newline_list)))
 
 ==================
-quoted and escaped reserved spellings remain ordinary command words
+Quoted and escaped reserved spellings remain ordinary command words
 ==================
 
 "if" 'then' \for
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -361,13 +361,13 @@ quoted and escaped reserved spellings remain ordinary command words
     (newline_list)))
 
 ==================
-braces remain words in argument positions
+Braces remain words in argument positions
 ==================
 
 echo } {
 holder() { echo value; }
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -419,13 +419,13 @@ holder() { echo value; }
     (newline_list)))
 
 ==================
-command words after prefixes follow POSIX rule 7b
+Command words after prefixes follow POSIX rule 7b
 ==================
 
 x=1 done arg
 >out then else
 
-------------------
+---
 
 (program
   leading: (linebreak
@@ -473,14 +473,14 @@ x=1 done arg
     (newline_list)))
 
 ==================
-reserved closer spellings remain arguments inside compound commands
+Reserved closer spellings remain arguments inside compound commands
 ==================
 
 if x; then echo fi done esac; fi
 while x; do echo fi done esac; done
 case x in x) echo fi done esac;; esac
 
-------------------
+---
 
 (program
   (linebreak
@@ -614,21 +614,19 @@ case x in x) echo fi done esac;; esac
     (newline_list)))
 
 ==================
-an unmatched fi cannot begin a simple command
+An unmatched fi cannot begin a simple command
 :error
 ==================
 
 fi
 
-------------------
-
-
+---
 
 ==================
-an in keyword cannot begin a simple command
+An in keyword cannot begin a simple command
 :error
 ==================
 
 in
 
-------------------
+---

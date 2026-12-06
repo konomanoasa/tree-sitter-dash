@@ -46,8 +46,8 @@ const variants = grammars.map((grammar) => {
   };
 });
 
-function run(command, arguments_, options = {}) {
-  const result = spawnSync(command, arguments_, {
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, {
     cwd: root,
     encoding: "utf8",
     timeout: commandTimeoutMs,
@@ -57,10 +57,9 @@ function run(command, arguments_, options = {}) {
     ...options,
   });
   if (result.error) {
-    throw new Error(
-      `${command} ${arguments_.join(" ")}: ${result.error.message}`,
-      { cause: result.error },
-    );
+    throw new Error(`${command} ${args.join(" ")}: ${result.error.message}`, {
+      cause: result.error,
+    });
   }
   if (result.status !== 0) {
     const diagnostics = (result.stderr || result.stdout || "").trim();
@@ -68,7 +67,7 @@ function run(command, arguments_, options = {}) {
       ? `terminated by ${result.signal}`
       : `failed with status ${result.status}`;
     throw new Error(
-      `${command} ${arguments_.join(" ")} ${outcome}${diagnostics ? `\n${diagnostics}` : ""}`,
+      `${command} ${args.join(" ")} ${outcome}${diagnostics ? `\n${diagnostics}` : ""}`,
     );
   }
   return result;
@@ -240,11 +239,11 @@ function checkAllocatorSymbols(clang, variant, directory) {
     throw new Error("Scanner does not reference the Tree-sitter allocator.");
 }
 
-function main(arguments_) {
+function main(args) {
   if (
-    arguments_.length > 1 ||
-    (arguments_.length === 1 &&
-      !["--write", "--test", "--sanitize"].includes(arguments_[0]))
+    args.length > 1 ||
+    (args.length === 1 &&
+      !["--write", "--test", "--sanitize"].includes(args[0]))
   ) {
     throw new Error(
       "Usage: node scripts/check-c.js [--write | --test | --sanitize]",
@@ -257,7 +256,7 @@ function main(arguments_) {
       scannerContract,
     ]),
   ];
-  const testing = ["--test", "--sanitize"].includes(arguments_[0]);
+  const testing = ["--test", "--sanitize"].includes(args[0]);
   const { clang, clangd, clangFormat } = testing
     ? {
         clang: findExecutable(
@@ -276,12 +275,12 @@ function main(arguments_) {
       "clang, clangd, and clang-format must use the same LLVM major version.",
     );
 
-  if (arguments_[0] === "--write") {
+  if (args[0] === "--write") {
     run(clangFormat, ["-i", ...sources]);
     return;
   }
   const sanitizerArguments =
-    arguments_[0] === "--sanitize"
+    args[0] === "--sanitize"
       ? [
           "-O1",
           "-fsanitize=address,undefined",

@@ -3456,7 +3456,6 @@ static enum DelimiterReadResult read_here_document_delimiter(
     .valid = true,
   };
   if (input == NULL) return DELIMITER_READ_RESOURCE_FAILURE;
-  /* A digit directly before a redirection operator is a file descriptor. */
   if (
     is_decimal_digit(lexer->lookahead) && is_one_of(lookahead_peek(lexer), "<>")
   ) {
@@ -3487,7 +3486,6 @@ static enum DelimiterReadResult read_here_document_delimiter(
     .strip_tabs = strip_tabs,
   };
   if (quotes != NULL) {
-    /* Emission consumes alternating plain and quoted runs from the end. */
     for (size_t i = 0; i < quotes->count / 2; i += 1) {
       size_t opposite = quotes->count - 1 - i;
       size_t length = quotes->lengths[i];
@@ -4929,7 +4927,6 @@ static void embedded_step(
     embedded_redirect(walk, frame, character);
     return;
   }
-  /* The newline that ends a for word list leaves pending documents unread. */
   if (
     character == '\n' &&
     in_command &&
@@ -6855,7 +6852,6 @@ static bool scan_backquote_compound_remainder(
   TSLexer *lexer,
   const bool *valid
 ) {
-  /* Reading stops only outside every construct: inside one the token is an error. */
   if (construct_closer_is_valid(valid)) return false;
   lexer->mark_end(lexer);
   scan_horizontal_blanks(lexer);
