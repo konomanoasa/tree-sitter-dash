@@ -287,11 +287,11 @@ Arithmetic numbers expose radix prefixes
                         (arithmetic_binary_expression
                           (arithmetic_binary_expression
                             (arithmetic_number
-                              (literal_prefix)
+                              (base_prefix)
                               (number_digits))
                             (arithmetic_operator)
                             (arithmetic_number
-                              (literal_prefix)
+                              (base_prefix)
                               (number_digits)))
                           (arithmetic_operator)
                           (arithmetic_number)))))))))))))

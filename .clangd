@@ -25,8 +25,7 @@ CompileFlags:
 ---
 If:
   PathMatch:
-    - src/(input|arithmetic)\.h
-    - src/scanner\.c
+    - src/(arithmetic|input)\.h
 CompileFlags:
   Add:
     - -Wno-unused-function

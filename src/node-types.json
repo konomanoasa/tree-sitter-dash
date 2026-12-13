@@ -331,7 +331,7 @@
         "required": false,
         "types": [
           {
-            "type": "literal_prefix",
+            "type": "base_prefix",
             "named": true
           }
         ]
@@ -629,6 +629,11 @@
   },
   {
     "type": "bang",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "base_prefix",
     "named": true,
     "fields": {}
   },
@@ -1974,11 +1979,6 @@
     "fields": {}
   },
   {
-    "type": "literal_prefix",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "name",
     "named": true,
     "fields": {}
@@ -2502,6 +2502,16 @@
     "type": "pattern_bracket_source",
     "named": true,
     "fields": {
+      "closing": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "]",
+            "named": false
+          }
+        ]
+      },
       "members": {
         "multiple": false,
         "required": true,
@@ -2521,6 +2531,16 @@
             "named": true
           }
         ]
+      },
+      "opening": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "[",
+            "named": false
+          }
+        ]
       }
     }
   },
@@ -2533,7 +2553,7 @@
     "type": "pattern_character_class_source",
     "named": true,
     "fields": {
-      "content": {
+      "name": {
         "multiple": true,
         "required": true,
         "types": [
@@ -2581,7 +2601,7 @@
     "type": "pattern_list",
     "named": true,
     "fields": {
-      "word": {
+      "alternative": {
         "multiple": true,
         "required": true,
         "types": [

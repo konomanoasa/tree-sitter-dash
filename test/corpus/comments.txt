@@ -219,7 +219,7 @@ esac
                     items: (case_list
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (literal)))
                         body: (compound_list
                           leading: (linebreak

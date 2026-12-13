@@ -391,7 +391,7 @@ Backquote remainder: a closer of an enclosing compound command follows a nested 
 0:29 - 0:39                                                                                               items: case_list
 0:29 - 0:39                                                                                                 item: case_item
 0:29 - 0:30                                                                                                   patterns: pattern_list
-0:29 - 0:30                                                                                                     word: word
+0:29 - 0:30                                                                                                     alternative: word
 0:29 - 0:30                                                                                                       literal `x`
 0:30 - 0:31                                                                                                   ")"
 0:31 - 0:35                                                                                                   body: compound_list
@@ -2227,7 +2227,7 @@ esac
 3:2  - 4:0                        items: case_list
 3:2  - 4:0                          item: case_item
 3:2  - 3:10                           patterns: pattern_list
-3:2  - 3:10                             word: word
+3:2  - 3:10                             alternative: word
 3:2  - 3:10                               literal `selector`
 3:10 - 3:11                           ")"
 3:11 - 3:13                           body: compound_list
@@ -2673,7 +2673,7 @@ echo `case x in a) :;; esac`
                                             items: (case_list
                                               item: (case_item
                                                 patterns: (pattern_list
-                                                  word: (word
+                                                  alternative: (word
                                                     (literal)))
                                                 body: (compound_list
                                                   body: (term
@@ -2777,12 +2777,12 @@ Backquote remainder: compound commands ending later case items keep the followin
                                               terminated: (case_list
                                                 item: (case_item
                                                   patterns: (pattern_list
-                                                    word: (word
+                                                    alternative: (word
                                                       (literal)))
                                                   terminator: (dsemi))
                                                 item: (case_item
                                                   patterns: (pattern_list
-                                                    word: (word
+                                                    alternative: (word
                                                       (literal)))
                                                   body: (compound_list
                                                     body: (term
@@ -2805,7 +2805,7 @@ Backquote remainder: compound commands ending later case items keep the followin
                                                   terminator: (dsemi)))
                                               item: (case_item_ns
                                                 patterns: (pattern_list
-                                                  word: (word
+                                                  alternative: (word
                                                     (literal)))
                                                 body: (compound_list
                                                   body: (term

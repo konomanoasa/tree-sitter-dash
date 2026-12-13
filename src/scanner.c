@@ -5083,7 +5083,7 @@ scan_arithmetic_word(TSLexer *lexer, enum TokenType *prefix) {
     base = 16;
     lexer->advance(lexer, false);
     if (prefix) {
-      *prefix = LITERAL_PREFIX_BEGIN;
+      *prefix = BASE_PREFIX_BEGIN;
       lexer->mark_end(lexer);
     }
     number = is_hexadecimal_digit(lexer->lookahead);

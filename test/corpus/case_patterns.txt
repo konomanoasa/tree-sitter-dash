@@ -34,11 +34,11 @@ esac
                     items: (case_list
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (literal)
                             (pattern_star_source)
                             (literal))
-                          word: (word
+                          alternative: (word
                             (literal)
                             (pattern_question_source)
                             (literal)
@@ -64,12 +64,12 @@ esac
                           (newline_list)))
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (single_quoted
                               (single_quote_content)))
-                          word: (word
+                          alternative: (word
                             (escaped_character))
-                          word: (word
+                          alternative: (word
                             (double_quoted
                               (double_quote_text))))
                         body: (compound_list
@@ -90,7 +90,7 @@ esac
                           (newline_list)))
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (parameter_expansion
                               parameter: (variable_name))
                             (pattern_star_source)))
@@ -142,7 +142,7 @@ case case in in) :;; esac
                     items: (case_list
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (literal)))
                         body: (compound_list
                           body: (term
@@ -191,9 +191,9 @@ esac
                     items: (case_list
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (literal))
-                          word: (word
+                          alternative: (word
                             (double_quoted
                               (double_quote_text))
                             (literal)))
@@ -246,9 +246,9 @@ esac
                     items: (case_list
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (literal))
-                          word: (word
+                          alternative: (word
                             (literal)))
                         body: (compound_list
                           body: (term

@@ -44,7 +44,7 @@
 
 (arithmetic_number
   [
-    (literal_prefix)
+    (base_prefix)
     (number_digits)
   ] @number)
 

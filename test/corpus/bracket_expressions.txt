@@ -670,7 +670,7 @@ case x in [x-[:alpha:]) :;; esac
 0:10 - 0:28                       items: case_list
 0:10 - 0:28                         item: case_item
 0:10 - 0:22                           patterns: pattern_list
-0:10 - 0:22                             word: word
+0:10 - 0:22                             alternative: word
 0:10 - 0:22                               pattern_bracket_source
 0:10 - 0:11                                 "["
 0:11 - 0:21                                 members: pattern_bracket_members_source
@@ -779,7 +779,7 @@ case x in [a$]) ;; esac
                     items: (case_list
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (pattern_bracket_source
                               members: (pattern_bracket_members_source
                                 member: (pattern_bracket_character_source)
@@ -1266,7 +1266,7 @@ Quoted backquote bracket lookahead respects folded double quotes
                                               items: (case_list
                                                 item: (case_item
                                                   patterns: (pattern_list
-                                                    word: (word
+                                                    alternative: (word
                                                       (literal)
                                                       (double_quoted
                                                         (double_quote_text))))
@@ -1408,7 +1408,7 @@ Function body starts preserve bracket source around case patterns
                                                     items: (case_list
                                                       item: (case_item
                                                         patterns: (pattern_list
-                                                          word: (word
+                                                          alternative: (word
                                                             (literal)))
                                                         body: (compound_list
                                                           body: (term
@@ -2443,7 +2443,7 @@ Nested command starts preserve bracket source around case patterns
                                                                         items: (case_list
                                                                           item: (case_item
                                                                             patterns: (pattern_list
-                                                                              word: (word
+                                                                              alternative: (word
                                                                                 (literal)))
                                                                             body: (compound_list
                                                                               body: (term
@@ -2587,9 +2587,9 @@ Consecutive classes and repeated colon members share one bracket expression
                       (pattern_bracket_source
                         members: (pattern_bracket_members_source
                           member: (pattern_character_class_source
-                            content: (pattern_character_class_content_source))
+                            name: (pattern_character_class_content_source))
                           member: (pattern_character_class_source
-                            content: (pattern_character_class_content_source)))))
+                            name: (pattern_character_class_content_source)))))
                     word: (word
                       (pattern_bracket_source
                         members: (pattern_bracket_members_source
@@ -2604,7 +2604,7 @@ Consecutive classes and repeated colon members share one bracket expression
                       (pattern_bracket_source
                         members: (pattern_bracket_members_source
                           member: (pattern_character_class_source
-                            content: (pattern_character_class_content_source))
+                            name: (pattern_character_class_content_source))
                           member: (pattern_bracket_character_source)
                           member: (pattern_bracket_character_source)
                           member: (pattern_bracket_character_source)))
@@ -2734,7 +2734,7 @@ Function case body
 0:19 - 0:26                                                       items: case_list
 0:19 - 0:26                                                         item: case_item
 0:19 - 0:20                                                           patterns: pattern_list
-0:19 - 0:20                                                             word: word
+0:19 - 0:20                                                             alternative: word
 0:19 - 0:20                                                               literal `x`
 0:20 - 0:21                                                           ")"
 0:21 - 0:23                                                           body: compound_list
@@ -2815,7 +2815,7 @@ Function brace body
 0:21 - 0:28                                                                       items: case_list
 0:21 - 0:28                                                                         item: case_item
 0:21 - 0:22                                                                           patterns: pattern_list
-0:21 - 0:22                                                                             word: word
+0:21 - 0:22                                                                             alternative: word
 0:21 - 0:22                                                                               literal `x`
 0:22 - 0:23                                                                           ")"
 0:23 - 0:25                                                                           body: compound_list
@@ -2898,7 +2898,7 @@ The for name without separator
 0:27 - 0:34                                                                     items: case_list
 0:27 - 0:34                                                                       item: case_item
 0:27 - 0:28                                                                         patterns: pattern_list
-0:27 - 0:28                                                                           word: word
+0:27 - 0:28                                                                           alternative: word
 0:27 - 0:28                                                                             literal `x`
 0:28 - 0:29                                                                         ")"
 0:29 - 0:31                                                                         body: compound_list
@@ -2998,7 +2998,7 @@ in case esac do for; do case x in x) :;; esac; done)]
 1:34 - 1:41                                                                     items: case_list
 1:34 - 1:41                                                                       item: case_item
 1:34 - 1:35                                                                         patterns: pattern_list
-1:34 - 1:35                                                                           word: word
+1:34 - 1:35                                                                           alternative: word
 1:34 - 1:35                                                                             literal `x`
 1:35 - 1:36                                                                         ")"
 1:36 - 1:38                                                                         body: compound_list
@@ -3069,7 +3069,7 @@ Closed subshell with redirects
 0:15 - 0:43                                                   items: case_list_ns
 0:15 - 0:43                                                     item: case_item_ns
 0:15 - 0:16                                                       patterns: pattern_list
-0:15 - 0:16                                                         word: word
+0:15 - 0:16                                                         alternative: word
 0:15 - 0:16                                                           literal `x`
 0:16 - 0:17                                                       ")"
 0:17 - 0:42                                                       body: compound_list
@@ -3177,7 +3177,7 @@ Closed brace group
 0:15 - 0:25                                                   items: case_list_ns
 0:15 - 0:25                                                     item: case_item_ns
 0:15 - 0:16                                                       patterns: pattern_list
-0:15 - 0:16                                                         word: word
+0:15 - 0:16                                                         alternative: word
 0:15 - 0:16                                                           literal `x`
 0:16 - 0:17                                                       ")"
 0:17 - 0:24                                                       body: compound_list
@@ -3256,7 +3256,7 @@ Closed if clause
 0:15 - 0:35                                                   items: case_list_ns
 0:15 - 0:35                                                     item: case_item_ns
 0:15 - 0:16                                                       patterns: pattern_list
-0:15 - 0:16                                                         word: word
+0:15 - 0:16                                                         alternative: word
 0:15 - 0:16                                                           literal `x`
 0:16 - 0:17                                                       ")"
 0:17 - 0:34                                                       body: compound_list
@@ -3349,7 +3349,7 @@ Simple command redirect keeps suffix word
 0:15 - 0:40                                                   items: case_list
 0:15 - 0:33                                                     item: case_item
 0:15 - 0:16                                                       patterns: pattern_list
-0:15 - 0:16                                                         word: word
+0:15 - 0:16                                                         alternative: word
 0:15 - 0:16                                                           literal `x`
 0:16 - 0:17                                                       ")"
 0:17 - 0:30                                                       body: compound_list
@@ -3374,7 +3374,7 @@ Simple command redirect keeps suffix word
 0:30 - 0:32                                                       terminator: dsemi `;;`
 0:33 - 0:40                                                     item: case_item
 0:33 - 0:34                                                       patterns: pattern_list
-0:33 - 0:34                                                         word: word
+0:33 - 0:34                                                         alternative: word
 0:33 - 0:34                                                           literal `y`
 0:34 - 0:35                                                       ")"
 0:35 - 0:37                                                       body: compound_list
@@ -3512,7 +3512,7 @@ Nested case
 0:19 - 0:26                                                                           items: case_list
 0:19 - 0:26                                                                             item: case_item
 0:19 - 0:20                                                                               patterns: pattern_list
-0:19 - 0:20                                                                                 word: word
+0:19 - 0:20                                                                                 alternative: word
 0:19 - 0:20                                                                                   literal `x`
 0:20 - 0:21                                                                               ")"
 0:21 - 0:23                                                                               body: compound_list
@@ -3669,7 +3669,7 @@ Quoted nested case
 0:20 - 0:31                                                                             items: case_list
 0:20 - 0:31                                                                               item: case_item
 0:20 - 0:21                                                                                 patterns: pattern_list
-0:20 - 0:21                                                                                   word: word
+0:20 - 0:21                                                                                   alternative: word
 0:20 - 0:21                                                                                     literal `x`
 0:21 - 0:22                                                                                 ")"
 0:22 - 0:28                                                                                 body: compound_list
@@ -3776,11 +3776,11 @@ case x in [[:alpha:]-a]) :;; esac
                     items: (case_list
                       item: (case_item
                         patterns: (pattern_list
-                          word: (word
+                          alternative: (word
                             (pattern_bracket_source
                               members: (pattern_bracket_members_source
                                 member: (pattern_character_class_source
-                                  content: (pattern_character_class_content_source))
+                                  name: (pattern_character_class_content_source))
                                 member: (pattern_bracket_hyphen_source)
                                 member: (pattern_bracket_character_source)))))
                         body: (compound_list

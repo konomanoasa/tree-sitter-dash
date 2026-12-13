@@ -490,13 +490,13 @@ const patternSpecialEnd = ($, marker) =>
   seq(marker, physical($, $._punct_right_bracket, "]"));
 const patternCharacterClassBody = ($, content) =>
   choice(
-    field("content", content),
+    field("name", content),
     seq(
-      optional(field("content", content)),
+      optional(field("name", content)),
       repeat1(
         seq(
-          field("content", choice(...structuredSourceParts($))),
-          optional(field("content", content)),
+          field("name", choice(...structuredSourceParts($))),
+          optional(field("name", content)),
         ),
       ),
     ),
@@ -908,7 +908,7 @@ const redirectableCompoundCommand = ($) =>
 const patternBracketExpression = ($, tail, opener) =>
   prec.dynamic(
     PATTERN_PRECEDENCE.expression,
-    prec.right(2, seq(physical($, opener, "["), tail)),
+    prec.right(2, seq(physical($, opener, "[", "opening"), tail)),
   );
 const patternBracketList = ($, member, initialRange) =>
   prec.right(
@@ -1404,14 +1404,14 @@ export default grammar({
               optional($._horizontal_layout),
             ),
           ),
-          field("word", $.word),
+          field("alternative", $.word),
           repeat(
             seq(
               $._pattern_continuation,
               optional($._horizontal_layout),
               physical($, $._punct_pipe, "|"),
               optional($._horizontal_layout),
-              field("word", $.word),
+              field("alternative", $.word),
             ),
           ),
         ),
@@ -1827,7 +1827,7 @@ export default grammar({
       seq(
         optional(field("negation", $.pattern_bracket_negation_source)),
         field("members", $.pattern_bracket_members_source),
-        physical($, $._punct_right_bracket, "]"),
+        physical($, $._punct_right_bracket, "]", "closing"),
       ),
     _parameter_pattern_bracket_tail: ($) =>
       seq(
@@ -1839,7 +1839,7 @@ export default grammar({
             $.pattern_bracket_members_source,
           ),
         ),
-        physical($, $._punct_right_bracket, "]"),
+        physical($, $._punct_right_bracket, "]", "closing"),
       ),
     pattern_bracket_source: ($) =>
       patternBracketExpression(
@@ -2166,7 +2166,7 @@ export default grammar({
         $._arithmetic_expansion_end,
       ),
 
-    literal_prefix: ($) => lexical($, $._literal_prefix_begin),
+    base_prefix: ($) => lexical($, $._base_prefix_begin),
     number_digits: ($) => lexical($, $._number_digits_begin),
     arithmetic_expansion: ($) =>
       arithmeticExpansion(
@@ -2278,7 +2278,7 @@ export default grammar({
     arithmetic_number: ($) =>
       choice(
         lexical($, $._arithmetic_number_begin),
-        seq(field("prefix", $.literal_prefix), $.number_digits),
+        seq(field("prefix", $.base_prefix), $.number_digits),
       ),
     arithmetic_variable: ($) => lexical($, $._arithmetic_variable_begin),
     arithmetic_source_fragment: ($) =>

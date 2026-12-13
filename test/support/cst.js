@@ -8,6 +8,7 @@ const lexicalTypes = new Set([
   "arithmetic_source_fragment",
   "arithmetic_variable",
   "bang",
+  "base_prefix",
   "clobber",
   "comment_text",
   "dgreat",
@@ -30,7 +31,6 @@ const lexicalTypes = new Set([
   "lessand",
   "lessgreat",
   "literal",
-  "literal_prefix",
   "name",
   "number_digits",
   "or_if",
@@ -167,7 +167,7 @@ function assertCstSourceContract(output, source) {
       if (parent.type === "arithmetic_number") {
         assert.ok(
           type === continuationType ||
-            type === "literal_prefix" ||
+            type === "base_prefix" ||
             type === "number_digits",
           `unexpected arithmetic number child: ${entry.line}`,
         );
