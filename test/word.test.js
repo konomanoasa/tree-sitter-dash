@@ -923,12 +923,12 @@ for (const [name, escapeText, extra] of [
   }
 }
 
-for (const { name, source, removed, inserted, counts } of [
+for (const { name, source, remove, insert, counts } of [
   {
     name: "quoted command spelling enables declaration assignments",
     source: '"exporx" X=~\n',
-    removed: 'x"',
-    inserted: 't"',
+    remove: 'x"',
+    insert: 't"',
     counts: [
       ["assignment_value", 0, 1],
       ["tilde_expansion", 0, 1],
@@ -937,15 +937,15 @@ for (const { name, source, removed, inserted, counts } of [
   {
     name: "quoting the tilde removes expansion classification",
     source: ": ~root/tail\n",
-    removed: "~",
-    inserted: '"~"',
+    remove: "~",
+    insert: '"~"',
     counts: [["tilde_expansion", 1, 0]],
   },
   {
     name: "a quoted wildcard becomes active after quote removal",
     source: ": '*'\n",
-    removed: "'*'",
-    inserted: "*",
+    remove: "'*'",
+    insert: "*",
     counts: [
       ["pattern_star_source", 0, 1],
       ["single_quoted", 1, 0],
@@ -954,15 +954,15 @@ for (const { name, source, removed, inserted, counts } of [
   {
     name: "a closing bracket changes literal source into a pattern",
     source: ": [ab\n",
-    removed: "ab",
-    inserted: "ab]",
+    remove: "ab",
+    insert: "ab]",
     counts: [["pattern_bracket_source", 0, 1]],
   },
   {
     name: "a command separator resets declaration argument context",
     source: "export x=~ y=~\n",
-    removed: " y=",
-    inserted: "; printf y=",
+    remove: " y=",
+    insert: "; printf y=",
     counts: [
       ["assignment_value", 2, 1],
       ["tilde_expansion", 2, 1],
@@ -971,18 +971,16 @@ for (const { name, source, removed, inserted, counts } of [
   {
     name: "an assignment colon opens a second tilde prefix",
     source: "x=~root/path\n",
-    removed: "/path",
-    inserted: ":~user",
+    remove: "/path",
+    insert: ":~user",
     counts: [["tilde_expansion", 1, 2]],
   },
 ]) {
   test(`${name}: edits and restoration preserve word classification`, () => {
-    const offset = source.indexOf(removed);
+    const offset = source.indexOf(remove);
     assert.notEqual(offset, -1);
     const finalText =
-      source.slice(0, offset) +
-      inserted +
-      source.slice(offset + removed.length);
+      source.slice(0, offset) + insert + source.slice(offset + remove.length);
     const initial = writeSource(`${name}-before`, source);
     const final = writeSource(`${name}-after`, finalText);
     for (const [file, text, index] of [
@@ -1001,13 +999,13 @@ for (const { name, source, removed, inserted, counts } of [
     const byte = Buffer.byteLength(source.slice(0, offset));
     const edit = {
       byte,
-      deleteBytes: Buffer.byteLength(removed),
-      insert: inserted,
+      deleteBytes: Buffer.byteLength(remove),
+      insert,
     };
     const restore = {
       byte,
-      deleteBytes: Buffer.byteLength(inserted),
-      insert: removed,
+      deleteBytes: Buffer.byteLength(insert),
+      insert: remove,
     };
     assertIncrementalEqualsFresh(initial, final, name, edit);
     assertIncrementalEqualsFresh(final, initial, name, restore);

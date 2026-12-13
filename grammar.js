@@ -620,7 +620,6 @@ const conditionalThenBranch = ($, header, tail) =>
     tail,
   );
 
-// Layout before fi lets empty elif alternatives reduce before else.
 const ifClause = ($) =>
   conditionalThenBranch(
     $,

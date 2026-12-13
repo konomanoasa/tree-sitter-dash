@@ -748,7 +748,6 @@ encode_utf8_scalar(int32_t character, uint8_t bytes[4], size_t *length) {
     return true;
   }
 
-  // dash encodes surrogate escapes as three bytes.
   if (character <= 0xffff) {
     bytes[0] = (uint8_t)(0xe0 | (character >> 12));
     bytes[1] = (uint8_t)(0x80 | ((character >> 6) & 0x3f));
@@ -1960,7 +1959,6 @@ struct DelimiterGroupFrame {
   int32_t closing;
   enum DelimiterGroupKind kind;
   enum DelimiterQuote parent_quote;
-  /* ${...} inherits backslash handling except in double-quoted patterns. */
   bool keeps_backslash;
 };
 
@@ -2656,7 +2654,6 @@ static bool fork_lookahead_input(
   if (document != NULL) {
     boundary = (struct InputBoundary){0};
     if (!suffix[0].disabled) {
-      /* Matching resumes past any delimiter lines inside the substitution. */
       struct HereDocumentBoundary *resumed = ts_calloc(1, sizeof(*resumed));
       if (resumed == NULL) return false;
       *owned = resumed;
@@ -3904,7 +3901,6 @@ static bool scan_comment_term_boundary(
       lexer->result_symbol = TERM_CONTINUATION;
       return true;
     }
-    // Preserve the term-ending lookahead for incremental reparsing.
     if (continuation != TERM_SOURCE_DEFER && valid_symbols[TERM_BOUNDARY]) {
       lexer->result_symbol = TERM_BOUNDARY;
       return true;
@@ -3988,8 +3984,6 @@ static bool classify_word_separator(TSLexer *lexer, const bool *valid_symbols) {
     valid_symbols[REDIRECT_SEPARATOR_BEGIN] &&
     !valid_symbols[WORD_SEPARATOR_BEGIN]
   ) {
-    // A compound redirect list reads the next word before the enclosing command.
-    // Only a final case item can recognize that word as its closing esac.
     if (
       valid_symbols[ESAC_KEYWORD] &&
       read_reserved_word_symbol(lexer) == ESAC_KEYWORD
@@ -4434,7 +4428,7 @@ lookahead_retained_token(const struct Scanner *scanner, TSLexer *lexer) {
   struct LookaheadLexer *lookahead = (struct LookaheadLexer *)lexer;
   if (lookahead->failed) return BACKQUOTE_TOKEN_NONE;
   size_t cut = lookahead_raw_cut(lookahead);
-  /* A class probe can revisit the same substitution after rewinding. */
+  /* Class probes can revisit a substitution. */
   if (cut > lookahead->first_substitution_cut) return BACKQUOTE_TOKEN_NONE;
   lookahead->first_substitution_cut = cut;
   return scanner->contexts[pending].backquote_token;
@@ -4656,7 +4650,7 @@ static enum ArithmeticValidation embedded_here_document_step(
     if (!document->quoted && is_one_of(character, "$`\\")) break;
     frame->at_line_start = character == '\n';
     if (frame->at_line_start) {
-      /* Checkpoint before loading the next line so a partial delimiter never replays earlier lines. */
+      /* Checkpoint so partial delimiters never replay earlier lines. */
       size_t end = input->base + (size_t)input->character.origin.end;
       return lookahead_set_stages_at(
                lexer,
@@ -6430,7 +6424,6 @@ static enum TokenType static_command_word(TSLexer *lexer) {
   return TOKEN_COUNT;
 }
 
-/* Removed source before the end still belongs to the current document. */
 static bool at_document_input_end(TSLexer *lexer) {
   if (!lexer->eof(lexer) && lexer->lookahead != SOURCE_BACKQUOTE_BOUNDARY) {
     return false;
@@ -6747,7 +6740,7 @@ static void complete_nested_arithmetic(
   while (!lookahead->failed && lookahead->active != SIZE_MAX) {
     lookahead->requested = SIZE_MAX;
     size_t index = lookahead->active;
-    /* Scanning nested expansions can relocate the substitutions array. */
+    /* Nested expansions can move the substitutions array. */
     struct NestedArithmetic substitution = lookahead->substitutions[index];
     lookahead_seek(lookahead, substitution.position);
     if (!substitution.started) {
@@ -7004,7 +6997,6 @@ static struct SourceStage *grow_source_stages(struct Scanner *scanner) {
   return stages + count - 1;
 }
 
-/* Reject before mutation to keep failed pushes serializable. */
 static bool
 source_context_push(struct Scanner *scanner, enum TokenType opener) {
   size_t depth = 0;
@@ -7181,7 +7173,7 @@ source_context_commit(struct Scanner *scanner, enum TokenType symbol) {
       return source_context_pop(scanner);
     case COMMENT_BOUNDARY:
     case TRAILING_COMMENT_BOUNDARY:
-      // Recovery may discard a boundary token while retaining its state.
+      // Recovery can discard a boundary but retain its context.
       return top_context_opener(scanner) == COMMENT_START ||
         source_context_push(scanner, COMMENT_START);
     case BACKQUOTE_END: {
@@ -7986,7 +7978,7 @@ static bool lexical_classify(struct LogicalLexer *input, const bool *valid) {
   if (is_horizontal_blank(lexer->lookahead) && valid[LOGICAL_BLANK_BEGIN]) {
     scan_horizontal_blanks(lexer);
     lexer->mark_end(lexer);
-    // Following source must invalidate the preceding separator on edits.
+    // Target edits must invalidate this separator.
     scan_separator_target(lexer);
     lexer->result_symbol = LOGICAL_BLANK_BEGIN;
     return true;
@@ -8759,7 +8751,6 @@ static bool track_bracket_fallback(
   return true;
 }
 
-/* Removed leading source must not displace a pending here-document token. */
 static bool here_document_boundary_token_pending(
   const struct Scanner *scanner,
   const TSLexer *lexer,

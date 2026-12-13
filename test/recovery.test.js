@@ -254,165 +254,165 @@ for (const [name, body, closing] of [
   });
 }
 
-for (const { name, source, removed, inserted, owner } of [
+for (const { name, source, remove, insert, owner } of [
   {
     name: "if condition",
     source: "if CHECK; then :; fi",
-    removed: "CHECK",
-    inserted: "|",
+    remove: "CHECK",
+    insert: "|",
     owner: "if_clause",
   },
   {
     name: "then body",
     source: "if :; then BODY; fi",
-    removed: "BODY",
-    inserted: "&&",
+    remove: "BODY",
+    insert: "&&",
     owner: "if_clause",
   },
   {
     name: "else body",
     source: "if :; then :; else BODY; fi",
-    removed: "BODY",
-    inserted: "|",
+    remove: "BODY",
+    insert: "|",
     owner: "if_clause",
   },
   {
     name: "elif condition",
     source: "if :; then :; elif CHECK; then :; fi",
-    removed: "CHECK",
-    inserted: "||",
+    remove: "CHECK",
+    insert: "||",
     owner: "if_clause",
   },
   {
     name: "while condition",
     source: "while CHECK; do :; done",
-    removed: "CHECK",
-    inserted: "|",
+    remove: "CHECK",
+    insert: "|",
     owner: "while_clause",
   },
   {
     name: "while body",
     source: "while :; do BODY; done",
-    removed: "BODY",
-    inserted: "&&",
+    remove: "BODY",
+    insert: "&&",
     owner: "while_clause",
   },
   {
     name: "until condition",
     source: "until CHECK; do :; done",
-    removed: "CHECK",
-    inserted: "||",
+    remove: "CHECK",
+    insert: "||",
     owner: "until_clause",
   },
   {
     name: "until body",
     source: "until :; do BODY; done",
-    removed: "BODY",
-    inserted: "|",
+    remove: "BODY",
+    insert: "|",
     owner: "until_clause",
   },
   {
     name: "for body",
     source: "for x in a b; do BODY; done",
-    removed: "BODY",
-    inserted: "&&",
+    remove: "BODY",
+    insert: "&&",
     owner: "for_clause",
   },
   {
     name: "brace body",
     source: "{ BODY; }",
-    removed: "BODY",
-    inserted: "|",
+    remove: "BODY",
+    insert: "|",
     owner: "brace_group",
   },
   {
     name: "subshell body",
     source: "(BODY)",
-    removed: "BODY",
-    inserted: "&&",
+    remove: "BODY",
+    insert: "&&",
     owner: "subshell",
   },
   {
     name: "case selector keyword",
     source: "case x in a) :;; esac",
-    removed: "in",
-    inserted: "",
+    remove: "in",
+    insert: "",
     owner: "case_clause",
   },
   {
     name: "function closing parenthesis",
     source: "f() { :; }",
-    removed: ")",
-    inserted: "",
+    remove: ")",
+    insert: "",
     owner: "function_definition",
   },
   {
     name: "pipeline right operand",
     source: "printf x | RIGHT",
-    removed: "RIGHT",
-    inserted: "|",
+    remove: "RIGHT",
+    insert: "|",
     owner: "pipeline",
   },
   {
     name: "and-list right operand",
     source: "printf x && RIGHT",
-    removed: "RIGHT",
-    inserted: "&&",
+    remove: "RIGHT",
+    insert: "&&",
     owner: "and_or",
   },
   {
     name: "or-list right operand",
     source: "printf x || RIGHT",
-    removed: "RIGHT",
-    inserted: "||",
+    remove: "RIGHT",
+    insert: "||",
     owner: "and_or",
   },
   {
     name: "output file",
     source: "printf x >TARGET; :",
-    removed: "TARGET",
-    inserted: "",
+    remove: "TARGET",
+    insert: "",
     owner: "io_file",
   },
   {
     name: "input file",
     source: "cat <TARGET; :",
-    removed: "TARGET",
-    inserted: "",
+    remove: "TARGET",
+    insert: "",
     owner: "io_file",
   },
   {
     name: "descriptor target",
     source: "printf x 2>&TARGET; :",
-    removed: "TARGET",
-    inserted: "",
+    remove: "TARGET",
+    insert: "",
     owner: "io_file",
   },
   {
     name: "case pattern separator",
     source: "case x in a) :;; esac",
-    removed: ")",
-    inserted: "",
+    remove: ")",
+    insert: "",
     owner: "case_clause",
   },
 ]) {
   test(`repairing ${name} restores its owner and surrounding commands`, () => {
     const text = `echo BEFORE\n${source}\necho AFTER\n`;
-    const offset = text.indexOf(removed);
+    const offset = text.indexOf(remove);
     assert.notEqual(offset, -1);
     const damagedText =
-      text.slice(0, offset) + inserted + text.slice(offset + removed.length);
+      text.slice(0, offset) + insert + text.slice(offset + remove.length);
     const valid = writeSource(`${name}-valid`, text);
     const damaged = writeSource(`${name}-damaged`, damagedText);
     const edit = {
       byte: Buffer.byteLength(text.slice(0, offset)),
-      deleteBytes: Buffer.byteLength(removed),
-      insert: inserted,
+      deleteBytes: Buffer.byteLength(remove),
+      insert,
     };
     const repair = {
       byte: edit.byte,
-      deleteBytes: Buffer.byteLength(inserted),
-      insert: removed,
+      deleteBytes: Buffer.byteLength(insert),
+      insert: remove,
     };
     assert.equal(
       runParse({ source: damaged, mode: "recovery" }).recovery,

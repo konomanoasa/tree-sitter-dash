@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import Parser from "tree-sitter";
+import language from "tree-sitter-dash";
 import {
   applyEdits,
   assertIncrementalEqualsFresh,
@@ -240,3 +242,68 @@ test("here-document layout roles stay consistent after inserting and removing a 
     );
   }
 });
+
+for (const { prefix, command, suffix, ownsBoundary } of [
+  {
+    prefix: ": $(echo a b c\n",
+    command: "echo a b",
+    suffix: "\n)",
+    ownsBoundary: false,
+  },
+  {
+    prefix: ": `echo one\necho one\n",
+    command: "echo a b",
+    suffix: "\n`",
+    ownsBoundary: false,
+  },
+  {
+    prefix: ": $(",
+    command: "printf '%s' one two three four five",
+    suffix: "\n)",
+    ownsBoundary: true,
+  },
+  {
+    prefix: ": `",
+    command: "printf '%s' one two three four five;",
+    suffix: "\n`",
+    ownsBoundary: false,
+  },
+  {
+    prefix: ": `cat <<'A' <<B)word\nA\n$(\n",
+    command: "echo a b",
+    suffix: " #note\n)\nB\n`",
+    ownsBoundary: true,
+  },
+]) {
+  for (const removed of ["\\\n", "\0"]) {
+    const source = `${prefix}${command}${removed}${suffix}\n`;
+    test(`resuming ${JSON.stringify(source)} preserves the last command range`, () => {
+      const parser = new Parser();
+      parser.setLanguage(language);
+      const end = prefix.length + command.length;
+      const listEnd = end + removed.length;
+      const fresh = parser.parse(source);
+      assert.equal(
+        parser.parse(source, null, { progressCallback: () => true }),
+        null,
+      );
+      const resumed = parser.parse(source);
+      for (const [stage, tree] of Object.entries({ fresh, resumed })) {
+        const root = tree.rootNode;
+        assert.equal(root.hasError, false, stage);
+        let node = root.descendantForIndex(end - 1, end);
+        while (node.type !== "complete_command") {
+          const parent = node.parent;
+          assert.ok(parent, stage);
+          node = parent;
+        }
+        assert.equal(node.startIndex, prefix.length, stage);
+        assert.equal(node.endIndex, ownsBoundary ? listEnd : end, stage);
+        const commands = node.parent;
+        assert.ok(commands, stage);
+        assert.equal(commands.type, "complete_commands", stage);
+        assert.equal(commands.endIndex, listEnd, stage);
+      }
+    });
+  }
+}

@@ -18,7 +18,6 @@ import { grammars, packageName, root } from "./tree-sitter.js";
 const enumerators = new Map(tokens.map(({ name, scanner }) => [name, scanner]));
 const tokenCount = "TOKEN_COUNT";
 
-// Included helpers may lack callers.
 const scannerDiagnosticArguments = ["-Wno-unused-function"];
 
 const commandTimeoutMs = 60_000;
@@ -183,7 +182,6 @@ function checkDiagnostics(clang, clangd, directory) {
         "-I",
         variant.includeDirectory,
         ...warningArguments,
-        // Included helpers may lack callers.
         ...(source === variant.source
           ? scannerDiagnosticArguments
           : ["-Wno-unused-function", ...variant.contractArguments]),

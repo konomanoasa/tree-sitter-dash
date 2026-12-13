@@ -48,17 +48,26 @@
     (number_digits)
   ] @number)
 
-[
-  (arithmetic_variable)
-  (variable_name)
-  (name)
-] @variable
+(arithmetic_variable) @variable
+
+(assignment_word
+  name: (variable_name) @variable)
+
+(word
+  name: (variable_name) @variable)
+
+(for_clause
+  name: (name) @variable)
+
+(parameter_expansion
+  parameter: (variable_name) @variable)
 
 (positional_parameter) @variable.parameter
 
 (special_parameter) @variable.builtin
 
-(fname) @function
+(function_definition
+  name: (fname) @function)
 
 [
   (if_keyword)
@@ -120,19 +129,69 @@
   name: (variable_name)
   "=" @operator)
 
-[
-  "&"
-  "|"
-] @operator
+(separator_op
+  "&" @operator)
 
-";" @punctuation.delimiter
+(pipe_sequence
+  "|" @operator)
+
+(pattern_list
+  "|" @operator)
+
+(separator_op
+  ";" @punctuation.delimiter)
+
+(sequential_sep
+  ";" @punctuation.delimiter)
 
 [
-  "("
-  ")"
-  "{"
-  "}"
-] @punctuation.bracket
+  (parameter_expansion
+    [
+      "{"
+      "}"
+    ] @punctuation.bracket)
+  (command_substitution
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (arithmetic_expansion
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (function_definition
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (pattern_list
+    "(" @punctuation.bracket)
+  (case_item
+    ")" @punctuation.bracket)
+  (case_item_ns
+    ")" @punctuation.bracket)
+  (brace_group
+    [
+      "{"
+      "}"
+    ] @punctuation.bracket)
+  (subshell
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (parenthesized_arithmetic
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (parenthesized_arithmetic_source
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+]
 
 (parameter_expansion
   "$" @variable

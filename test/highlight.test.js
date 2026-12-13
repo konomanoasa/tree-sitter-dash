@@ -193,6 +193,25 @@ function assertCommand(arguments_) {
 
 const finalCaptureCases = [
   {
+    name: "parameter defaults keep stars literal while removal operands use patterns",
+    source: `echo \${x:-*} \${x#*}\n`,
+    captures: [
+      [0, 4, "function.call"],
+      [5, 6, "variable"],
+      [6, 7, "punctuation.bracket"],
+      [7, 8, "variable"],
+      [8, 10, "operator"],
+      [10, 11, "string"],
+      [11, 12, "punctuation.bracket"],
+      [13, 14, "variable"],
+      [14, 15, "punctuation.bracket"],
+      [15, 16, "variable"],
+      [16, 17, "operator"],
+      [17, 18, "character.special"],
+      [18, 19, "punctuation.bracket"],
+    ],
+  },
+  {
     name: "a default-value operator stays distinct from its operand and closing brace",
     source: `echo \${a:-word}\n`,
     captures: [
