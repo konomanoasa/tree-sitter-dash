@@ -5,8 +5,8 @@
 [![npm](https://img.shields.io/npm/v/tree-sitter-dash)](https://www.npmjs.com/package/tree-sitter-dash)
 [![PyPI](https://img.shields.io/pypi/v/tree-sitter-dash)](https://pypi.org/project/tree-sitter-dash/)
 
-[Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for the
-Debian Almquist Shell 0.5.13.6.
+[Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
+the Debian Almquist Shell 0.5.13.6.
 
 ## Installation
 

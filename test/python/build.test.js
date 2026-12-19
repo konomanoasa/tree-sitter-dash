@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -49,6 +55,7 @@ test("sdist, wheel and npm archives install the public Python binding in isolate
     const source = join(directory, "source");
     for (const path of [
       "LICENSE",
+      "PARSING_POLICY.md",
       "README.md",
       "bindings/python",
       "pyproject.toml",
@@ -101,6 +108,12 @@ test("sdist, wheel and npm archives install the public Python binding in isolate
         "uv",
         ["pip", "install", "--python", executable, archive, runtime],
         directory,
+      );
+      assert.deepEqual(
+        readFileSync(
+          join(environment, "share", "doc", packageName, "PARSING_POLICY.md"),
+        ),
+        readFileSync(join(root, "PARSING_POLICY.md")),
       );
       const result = execute(
         executable,
