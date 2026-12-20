@@ -2564,7 +2564,7 @@ echo `\`echo [a\``
     (newline_list)))
 
 ==================
-Consecutive classes and repeated colon members share one bracket expression
+Consecutive known classes share a set while unknown names end at the first closer
 ==================
 : [[:alpha:][:digit:]] [a[:b[:c] [[:a:][::]x]
 
@@ -2603,9 +2603,12 @@ Consecutive classes and repeated colon members share one bracket expression
                     word: (word
                       (pattern_bracket_source
                         members: (pattern_bracket_members_source
-                          member: (pattern_character_class_source
-                            name: (pattern_character_class_content_source))
                           member: (pattern_bracket_character_source)
+                          member: (pattern_bracket_character_source)
+                          member: (pattern_bracket_character_source)
+                          member: (pattern_bracket_character_source)))
+                      (pattern_bracket_source
+                        members: (pattern_bracket_members_source
                           member: (pattern_bracket_character_source)
                           member: (pattern_bracket_character_source)))
                       (literal)))))))))))
@@ -2613,7 +2616,7 @@ Consecutive classes and repeated colon members share one bracket expression
     (newline_list)))
 
 ==================
-Character-class source content retains colons before its terminator
+An extra colon prevents a static class name in an assignment
 ==================
 
 x=[[:a::]]
@@ -2637,8 +2640,12 @@ x=[[:a::]]
                       (assignment_value
                         (pattern_bracket_source
                           (pattern_bracket_members_source
-                            (pattern_character_class_source
-                              (pattern_character_class_content_source)))))))))))))))
+                            (pattern_bracket_character_source)
+                            (pattern_bracket_character_source)
+                            (pattern_bracket_character_source)
+                            (pattern_bracket_character_source)
+                            (pattern_bracket_character_source)))
+                        (literal))))))))))))
   (linebreak
     (newline_list)))
 
@@ -3584,7 +3591,8 @@ Nested comment
 0:9  - 1:0                                                          linebreak
 0:9  - 1:0                                                            newline_list
 0:9  - 0:20                                                             comment
-0:9  - 0:20                                                               comment_text `# comment )`
+0:9  - 0:10                                                               "#"
+0:10 - 0:20                                                               comment_text ` comment )`
 0:20 - 1:0                                                              "\n"
 1:0  - 1:1                                                          complete_commands
 1:0  - 1:1                                                            command: complete_command

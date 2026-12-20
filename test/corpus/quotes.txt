@@ -61,9 +61,15 @@ tail'
                         (dollar_single_quote_text)
                         (dollar_single_quote_escape)
                         (dollar_single_quote_text)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
                         (dollar_single_quote_escape)
                         (dollar_single_quote_escape)
                         (dollar_single_quote_text))))))))))))
@@ -269,7 +275,9 @@ printf $'\c\\'
                   suffix: (cmd_suffix
                     word: (word
                       (dollar_single_quoted
-                        (dollar_single_quote_escape))))))))))))
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument)))))))))))))
   trailing: (linebreak
     (newline_list)))
 
@@ -298,7 +306,9 @@ printf $'\c\q'
                   suffix: (cmd_suffix
                     word: (word
                       (dollar_single_quoted
-                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
                         (dollar_single_quote_text))))))))))))
   trailing: (linebreak
     (newline_list)))
@@ -528,15 +538,21 @@ Hexadecimal quote escapes stop after two digits and octal after three
                   suffix: (cmd_suffix
                     word: (word
                       (dollar_single_quoted
-                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
                         (dollar_single_quote_text)))
                     word: (word
                       (dollar_single_quoted
-                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
                         (dollar_single_quote_text)))
                     word: (word
                       (dollar_single_quoted
-                        (dollar_single_quote_escape)
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
                         (dollar_single_quote_text))))))))))))
   trailing: (linebreak
     (newline_list)))
@@ -566,8 +582,12 @@ printf $'\ud800\U00110000'
                   suffix: (cmd_suffix
                     word: (word
                       (dollar_single_quoted
-                        (dollar_single_quote_escape)
-                        (dollar_single_quote_escape))))))))))))
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument))
+                        (dollar_single_quote_escape
+                          (escape_introducer)
+                          argument: (escape_argument)))))))))))))
   trailing: (linebreak
     (newline_list)))
 
@@ -702,3 +722,45 @@ EOF
 5:0  - 5:4                quoted_here_document_text `body`
 6:0  - 7:0              end: here_document_end
 6:0  - 6:3                here_document_end_text `EOF`
+
+==================
+Numeric and control escapes stop at the argument boundary
+:cst
+==================
+: $'\101\x4142\cA\n!'
+
+---
+
+0:0  - 1:0    program
+0:0  - 0:21     commands: complete_commands
+0:0  - 0:21       command: complete_command
+0:0  - 0:21         body: list
+0:0  - 0:21           and_or: and_or
+0:0  - 0:21             pipeline: pipeline
+0:0  - 0:21               sequence: pipe_sequence
+0:0  - 0:21                 command: command
+0:0  - 0:21                   body: simple_command
+0:0  - 0:1                      name: cmd_name
+0:0  - 0:1                        word
+0:0  - 0:1                          literal `:`
+0:1  - 0:21                     suffix: cmd_suffix
+0:2  - 0:21                       word: word
+0:2  - 0:21                         dollar_single_quoted
+0:2  - 0:3                            "$"
+0:3  - 0:4                            "'"
+0:4  - 0:8                            dollar_single_quote_escape
+0:4  - 0:5                              escape_introducer `\\`
+0:5  - 0:8                              argument: escape_argument `101`
+0:8  - 0:12                           dollar_single_quote_escape
+0:8  - 0:10                             escape_introducer `\\x`
+0:10 - 0:12                             argument: escape_argument `41`
+0:12 - 0:14                           dollar_single_quote_text `42`
+0:14 - 0:17                           dollar_single_quote_escape
+0:14 - 0:16                             escape_introducer `\\c`
+0:16 - 0:17                             argument: escape_argument `A`
+0:17 - 0:19                           dollar_single_quote_escape `\\n`
+0:19 - 0:20                           dollar_single_quote_text `!`
+0:20 - 0:21                           "'"
+0:21 - 1:0      trailing: linebreak
+0:21 - 1:0        newline_list
+0:21 - 1:0          "\n"

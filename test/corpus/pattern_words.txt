@@ -106,7 +106,7 @@ FILES=src/*.c printf value >out?.txt
     (newline_list)))
 
 ==================
-Pattern nodes retain source shape without asserting runtime validity
+Slashes and the characters of unknown class names are ordinary set members
 ==================
 
 printf a[b/c]d [[:not_a_posix_name:]]
@@ -139,7 +139,25 @@ printf a[b/c]d [[:not_a_posix_name:]]
                     (word
                       (pattern_bracket_source
                         (pattern_bracket_members_source
-                          (pattern_character_class_source
-                            (pattern_character_class_content_source))))))))))))))
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)
+                          (pattern_bracket_character_source)))
+                      (literal)))))))))))
   (linebreak
     (newline_list)))

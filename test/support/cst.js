@@ -14,11 +14,12 @@ const lexicalTypes = new Set([
   "dgreat",
   "dless",
   "dlessdash",
-  "dollar_single_quote_escape",
   "dollar_single_quote_text",
   "double_quote_escape",
   "double_quote_text",
   "dsemi",
+  "escape_argument",
+  "escape_introducer",
   "escaped_character",
   "fname",
   "greatand",
@@ -164,6 +165,14 @@ function assertCstSourceContract(output, source) {
         !isContinuation(parent.entry),
         `continuation has a child: ${entry.line}`,
       );
+      if (parent.type === "dollar_single_quote_escape") {
+        assert.ok(
+          type === continuationType ||
+            type === "escape_introducer" ||
+            type === "escape_argument",
+          `unexpected escape child: ${entry.line}`,
+        );
+      }
       if (parent.type === "arithmetic_number") {
         assert.ok(
           type === continuationType ||

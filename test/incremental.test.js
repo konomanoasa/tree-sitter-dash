@@ -30,6 +30,8 @@ test("NUL removal preserves incremental CSTs across source contexts", () => {
 });
 
 for (const [name, source, removed, inserted] of [
+  ["a hex argument loses its final digit", ": $'\\x41Z'\n", "1", ""],
+  ["an empty comment gains text", "#\n", "#", "#abc"],
   [
     "last command before a continuation",
     ": $(first\nlast\\\n\n)\n",

@@ -79,6 +79,16 @@ static inline int32_t logical_peek(struct LogicalLexer *input) {
   return value;
 }
 
+static inline int32_t take_source_character(TSLexer *lexer) {
+  int32_t first = lexer->lookahead;
+  lexer->advance(lexer, false);
+  if (first < 0xd800 || first > 0xdfff) return first;
+  int32_t low = lexer->lookahead;
+  if (first > 0xdbff || low < 0xdc00 || low > 0xdfff) return first;
+  lexer->advance(lexer, false);
+  return 0x10000 + ((first - 0xd800) << 10) + (low - 0xdc00);
+}
+
 static enum SourceResult logical_read(void *payload, int32_t *value) {
   struct LogicalLexer *input = payload;
   struct NativeInput *native = input->native;
@@ -111,8 +121,7 @@ static enum SourceResult logical_read(void *payload, int32_t *value) {
       return SOURCE_FAILURE;
     }
     native->characters = characters;
-    native->characters[native->count++] = native->lexer->lookahead;
-    native->lexer->advance(native->lexer, false);
+    native->characters[native->count++] = take_source_character(native->lexer);
   }
   *value = native->characters[input->read_position++];
   return SOURCE_CHARACTER;

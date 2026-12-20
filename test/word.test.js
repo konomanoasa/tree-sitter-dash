@@ -357,6 +357,17 @@ test("bracket contexts distinguish character classes, negation and ordinary punc
     ["[^a]", ""],
     ["[!a]", ""],
     ["[[:alpha:]]", "[:alpha:]"],
+    ["[[:rune:]]", "[:rune:]"],
+    ["[[:ideogram:]]", "[:ideogram:]"],
+    ["[[:phonogram:]]", "[:phonogram:]"],
+    ["[[:special:]]", "[:special:]"],
+    ["[[:al\\\npha:]]", "[:al\\\npha:]"],
+    ["[[:'alpha':]]", "[:'alpha':]"],
+    ['[[:"digit":]]', '[:"digit":]'],
+    ["[[:$'\\141'lpha:]]", "[:$'\\141'lpha:]"],
+    ["[[:'word':]]", ""],
+    ['[[:"word":]]', ""],
+    ["[[:$:]]", ""],
     ["[[:al$(printf p)ha:]]", "[:al$(printf p)ha:]"],
     [`[[:al\${p:+]}pha:]]`, `[:al\${p:+]}pha:]`],
     ["[[:alpha\\:]]", ""],
@@ -385,6 +396,34 @@ test("bracket contexts distinguish character classes, negation and ordinary punc
         );
       if (word[1] === "^" || word[1] === "!")
         assert.match(output, /pattern_bracket_negation_source/);
+    }
+  }
+});
+
+test("unrecognized static class names leave the final bracket outside the set", () => {
+  for (const name of ["word", "bogus", "ascii", "Alpha"]) {
+    const bracket = `[[:${name}:]`;
+    for (const source of [
+      `: ${bracket}]\n`,
+      `case x in ${bracket}]) :;; esac\n`,
+      `: "\${x#${bracket}]}"\n`,
+    ]) {
+      const nodes = sourceNodes(
+        parseValidCst(writeSource("unknown-class", source)),
+        source,
+      );
+      assert.equal(
+        nodes.find((node) => node.type === "pattern_bracket_source")?.text,
+        bracket,
+        source,
+      );
+      assert.deepEqual(
+        nodes
+          .filter((node) => node.type === "pattern_bracket_character_source")
+          .map((node) => node.text),
+        ["[", ":", ...name, ":"],
+        source,
+      );
     }
   }
 });
@@ -434,7 +473,7 @@ test("backquotes remove backslash-newline before decoding their body", () => {
       "backquote-comment",
       "x=`printf x # c\\\nprintf y`\n",
       "comment_text",
-      "# c\\\nprintf y",
+      " c\\\nprintf y",
     ],
     [
       "backquote-dollar-single",
@@ -1066,6 +1105,12 @@ for (const { name, pattern, edit, counts } of [
     pattern: "[!a]",
     edit: { byte: 1, deleteBytes: 0, insert: "b" },
     counts: [["pattern_bracket_negation_source", 1, 0]],
+  },
+  {
+    name: "changing a class name moves the closing bracket",
+    pattern: "[[:alpha:]]",
+    edit: { byte: 3, deleteBytes: 5, insert: "word" },
+    counts: [["pattern_character_class_source", 1, 0]],
   },
   {
     name: "character class becomes ordinary bracket punctuation",

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import Parser from "tree-sitter";
+import language from "tree-sitter-dash";
 import {
   assertCstOutputsEqual,
   assertCstSourceContract,
@@ -349,4 +351,14 @@ test("UTF-8 source points count bytes while NUL-separated continuations remain o
     () => assertCstSourceContract(`${output}\n0:8 - 1:0     newline`, source),
     /removed newline is public/,
   );
+});
+
+test("a UTF-16 buffer boundary inside a character preserves one quoted text run", () => {
+  const parser = new Parser();
+  parser.setLanguage(language);
+  const source = 'echo "a😀b"\n';
+  const index = source.indexOf("😀");
+  const root = parser.parse(source, null, { bufferSize: index + 2 }).rootNode;
+  assert.equal(root.hasError, false, source);
+  assert.equal(root.descendantForIndex(index).text, "a😀b", source);
 });

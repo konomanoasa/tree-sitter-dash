@@ -1970,7 +1970,15 @@ export default grammar({
     dollar_single_quote_text: ($) =>
       lexical($, $._dollar_single_quote_text_begin),
     dollar_single_quote_escape: ($) =>
-      lexical($, $._dollar_single_quote_escape_begin),
+      seq(
+        $._dollar_single_quote_escape_begin,
+        choice(
+          repeat1($._dollar_single_quote_escape_begin_piece),
+          seq($.escape_introducer, field("argument", $.escape_argument)),
+        ),
+      ),
+    escape_introducer: ($) => repeat1($._escape_introducer_piece),
+    escape_argument: ($) => repeat1($._dollar_single_quote_escape_begin_piece),
 
     _braced_parameter_start: ($) =>
       dollarExpansionStart($, $._parameter_open, "{"),
@@ -2347,8 +2355,13 @@ export default grammar({
     _free_trailing_layout: ($) =>
       prec.right(1, choice($._closing_layout, trailingComment($))),
 
-    comment: ($) => $.comment_text,
-    comment_text: ($) => lexical($, $._comment_text_begin),
+    comment: ($) =>
+      seq(
+        $._comment_text_begin,
+        alias($._comment_marker, "#"),
+        optional($.comment_text),
+      ),
+    comment_text: ($) => repeat1($._comment_text_begin_piece),
 
     _comment_line_end: ($) => physical($, $._comment_line_end_begin, "\n"),
 

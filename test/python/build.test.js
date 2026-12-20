@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  assertLicenses,
   assertMetadata,
   execute,
   packageName,
@@ -123,15 +124,24 @@ test("sdist, wheel and npm archives install the public Python binding in isolate
       );
       assert.match(result.stderr, /^Ran [1-9][0-9]* tests? in /m);
       assert.match(result.stderr, /^OK$/m);
-      run(
+      const licenses = run(
         executable,
         [
           "-I",
           "-c",
-          "from importlib.resources import files; assert not files('tree_sitter_dash').joinpath('binding.c').is_file()",
+          [
+            "from importlib.metadata import distribution",
+            "from importlib.resources import files",
+            "from sys import argv",
+            "assert not files('tree_sitter_dash').joinpath('binding.c').is_file()",
+            "dist = distribution(argv[1])",
+            "print(next(p.locate().parent for p in dist.files if p.parts[-2:] == ('licenses', 'LICENSE')))",
+          ].join("\n"),
+          packageName,
         ],
         directory,
       );
+      assertLicenses(licenses.trim());
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });

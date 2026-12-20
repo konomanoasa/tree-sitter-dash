@@ -79,7 +79,7 @@ for (const [name, before, token, gap, comment, after] of commentRecoveryCases) {
       const nodes = sourceNodes(result.output, damagedText);
       assert.deepEqual(
         nodes
-          .filter(({ type }) => type === "comment_text")
+          .filter(({ type }) => type === "comment")
           .map(({ start, end, text }) => ({ start, end, text })),
         [{ start, end, text: comment }],
         name,

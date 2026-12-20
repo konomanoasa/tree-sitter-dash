@@ -1016,7 +1016,7 @@
     "fields": {},
     "children": {
       "multiple": false,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "comment_text",
@@ -1220,7 +1220,28 @@
   {
     "type": "dollar_single_quote_escape",
     "named": true,
-    "fields": {}
+    "fields": {
+      "argument": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "escape_argument",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "escape_introducer",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "dollar_single_quote_text",
@@ -1377,6 +1398,16 @@
   },
   {
     "type": "esac_keyword",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "escape_argument",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "escape_introducer",
     "named": true,
     "fields": {}
   },
@@ -3216,6 +3247,10 @@
   },
   {
     "type": "\"",
+    "named": false
+  },
+  {
+    "type": "#",
     "named": false
   },
   {

@@ -25,7 +25,7 @@ static void source_native_advance(TSLexer *lexer, bool skip) {
     mock->position < mock->length ? mock->input[mock->position] : 0;
 }
 
-static void source_native_mark(TSLexer *lexer) {
+static void source_native_mark_end(TSLexer *lexer) {
   struct SourceNativeMock *mock = (struct SourceNativeMock *)lexer;
   mock->marks += 1;
 }
@@ -45,7 +45,7 @@ static void source_native_init(
       {
         .lookahead = length > 0 ? input[0] : 0,
         .advance = source_native_advance,
-        .mark_end = source_native_mark,
+        .mark_end = source_native_mark_end,
         .eof = source_native_eof,
       },
     .input = input,
@@ -1669,7 +1669,7 @@ static void
 test_recovery_emits_newlines_without_reclassifying_continuations(void) {
   const int32_t input[] = {'\n', '\\', '\n', '\\', '\n', '\n', 'x'};
   const struct {
-    enum TokenType symbol;
+    enum Token symbol;
     size_t length;
   } expected[] = {
     {LOGICAL_NEWLINE_BEGIN, 0},
@@ -1718,13 +1718,14 @@ test_recovery_comment_boundaries_preserve_context_across_serialization(void) {
   const int32_t input[] = {'#', ' ', 'x', '\\', '\n', '\\', '\n', 'x'};
   const struct {
     bool recovery;
-    enum TokenType symbol;
+    enum Token symbol;
     size_t length;
   } expected[] = {
     {true, COMMENT_BOUNDARY, 0},
     {false, COMMENT_BOUNDARY, 0},
     {false, COMMENT_START, 0},
-    {true, COMMENT_TEXT_BEGIN_PIECE, 3},
+    {true, COMMENT_MARKER, 1},
+    {true, COMMENT_TEXT_BEGIN_PIECE, 2},
     {true, COMMENT_TEXT_BEGIN_PIECE, 1},
     {true, LOGICAL_NEWLINE_BEGIN, 0},
     {true, LOGICAL_NEWLINE_BEGIN_CHARACTER, 1},
@@ -1773,8 +1774,8 @@ test_recovery_comment_boundaries_preserve_context_across_serialization(void) {
 static void test_recovery_hash_uses_the_innermost_source_context(void) {
   const int32_t input[] = {'#', 'x', '}'};
   const struct {
-    enum TokenType opener;
-    enum TokenType expected;
+    enum Token opener;
+    enum Token expected;
   } cases[] = {
     {TOKEN_COUNT, TRAILING_COMMENT_BOUNDARY},
     {COMMAND_OPEN, TRAILING_COMMENT_BOUNDARY},
@@ -1813,8 +1814,8 @@ test_recovery_preserves_reserved_and_punctuation_token_identity(void) {
   const struct {
     int32_t source[8];
     size_t length;
-    enum TokenType begin;
-    enum TokenType piece;
+    enum Token begin;
+    enum Token piece;
     size_t width;
   } cases[] = {
     {{'{', ' '}, 2, LEFT_BRACE, LEFT_BRACE_CHARACTER, 1},
@@ -1881,7 +1882,7 @@ test_recovery_preserves_reserved_and_punctuation_token_identity(void) {
 
   const int32_t continued[] = {'f', '\\', '\n', 'i', ';'};
   const struct {
-    enum TokenType symbol;
+    enum Token symbol;
     size_t width;
   } expected[][5] = {
     {
@@ -1930,7 +1931,7 @@ static void
 test_recovery_parameter_escapes_leave_the_closing_brace_available(void) {
   const int32_t source[] = {'\\', 'q', '}'};
   const struct {
-    enum TokenType contexts[3];
+    enum Token contexts[3];
     size_t count;
     bool quoted;
   } cases[] = {
@@ -1964,7 +1965,7 @@ test_recovery_parameter_escapes_leave_the_closing_brace_available(void) {
     struct Scanner scanner = {0};
     assert(scanner_source_ready(&scanner));
     for (size_t context = 0; context < cases[index].count; context += 1) {
-      enum TokenType opener = cases[index].contexts[context];
+      enum Token opener = cases[index].contexts[context];
       if (opener == HERE_DOCUMENT_BODY_START) {
         assert(
           append_pending_document(&scanner, make_document("END", false, false))
@@ -1975,7 +1976,7 @@ test_recovery_parameter_escapes_leave_the_closing_brace_available(void) {
       }
       assert(source_context_push(&scanner, opener));
     }
-    const enum TokenType symbols[] = {
+    const enum Token symbols[] = {
       cases[index].quoted ? DOUBLE_QUOTED_PARAMETER_TEXT_BEGIN
                           : ESCAPED_CHARACTER_BEGIN,
       cases[index].quoted ? DOUBLE_QUOTED_PARAMETER_TEXT_BEGIN_PIECE
@@ -2012,7 +2013,7 @@ test_recovery_parameter_escapes_leave_the_closing_brace_available(void) {
 
 static void
 test_parenthesis_recovery_defers_substitution_state_to_grammar(void) {
-  const enum TokenType ends[] = {
+  const enum Token ends[] = {
     COMMAND_SUBSTITUTION_END,
     ARITHMETIC_EXPANSION_END
   };
@@ -2027,7 +2028,7 @@ test_parenthesis_recovery_defers_substitution_state_to_grammar(void) {
       valid[token] = true;
     }
     const int32_t source[] = {')'};
-    const enum TokenType expected[] = {
+    const enum Token expected[] = {
       PUNCT_RIGHT_PARENTHESIS,
       PUNCT_RIGHT_PARENTHESIS_CHARACTER
     };
@@ -2392,7 +2393,7 @@ static void test_document_eof_follows_removed_source_at_line_start(void) {
   const struct {
     int32_t source[3];
     size_t length;
-    enum TokenType removed;
+    enum Token removed;
   } fixtures[] = {
     {{'\t'}, 1, REMOVED_SOURCE},
     {{'\\', '\n'}, 2, LINE_CONTINUATION},
@@ -2412,7 +2413,7 @@ static void test_document_eof_follows_removed_source_at_line_start(void) {
     valid[REMOVED_SOURCE] = true;
     valid[LINE_CONTINUATION] = true;
     valid[REMOVED_NEWLINE] = true;
-    const enum TokenType expected[] = {
+    const enum Token expected[] = {
       HERE_DOCUMENT_CONTENT_LINE_START,
       SOURCE_BEGIN,
       fixtures[index].removed,
@@ -2549,7 +2550,7 @@ static void test_here_document_line_start_only_emits_valid_tokens(void) {
     const char *source;
     bool content_valid;
     bool end_valid;
-    enum TokenType expected;
+    enum Token expected;
   } fixtures[] = {
     {"body\n", false, false, TOKEN_COUNT},
     {"EOF\n", false, false, TOKEN_COUNT},
@@ -2583,7 +2584,7 @@ static void test_here_document_line_start_only_emits_valid_tokens(void) {
       }
       struct MockLexer mock;
       init_mock_lexer(&mock, input, length);
-      enum TokenType end =
+      enum Token end =
         quoted != 0 ? QUOTED_HERE_DOCUMENT_END_BEGIN : HERE_DOCUMENT_END_BEGIN;
       bool valid_symbols[TOKEN_COUNT] = {false};
       valid_symbols[HERE_DOCUMENT_CONTENT_LINE_START] =
@@ -2592,7 +2593,7 @@ static void test_here_document_line_start_only_emits_valid_tokens(void) {
       bool accepted = test_state_scan(&scanner, &mock.lexer, valid_symbols);
       assert(accepted == (fixtures[index].expected != TOKEN_COUNT));
       if (accepted) {
-        enum TokenType expected =
+        enum Token expected =
           fixtures[index].expected == HERE_DOCUMENT_END_BEGIN
           ? end
           : fixtures[index].expected;
@@ -2619,7 +2620,7 @@ static void assert_boundary_scan(
   struct Scanner *scanner,
   const char *source,
   const bool *valid,
-  enum TokenType expected
+  enum Token expected
 ) {
   int32_t input[64];
   size_t length = strlen(source);
@@ -2643,7 +2644,7 @@ static void assert_boundary_scan(
 static void test_newline_boundaries_require_a_valid_enclosing_terminator(void) {
   const struct {
     const char *source;
-    enum TokenType closer;
+    enum Token closer;
     bool closes;
     bool delimiter;
   } cases[] = {
@@ -2701,9 +2702,9 @@ static void test_newline_boundaries_require_a_valid_enclosing_terminator(void) {
         bool closes = enabled != 0 && cases[index].closes;
         bool rejected = document != NO_DOCUMENT &&
           (closes || (document == MATCHING_DOCUMENT && cases[index].delimiter));
-        enum TokenType expected = rejected ? TOKEN_COUNT
-          : closes                         ? TERM_BOUNDARY
-                                           : SEPARATOR_NEWLINE;
+        enum Token expected = rejected ? TOKEN_COUNT
+          : closes                     ? TERM_BOUNDARY
+                                       : SEPARATOR_NEWLINE;
         assert_boundary_scan(&scanner, cases[index].source, valid, expected);
         clear_scanner(&scanner);
       }
@@ -2714,7 +2715,7 @@ static void test_newline_boundaries_require_a_valid_enclosing_terminator(void) {
 static void test_static_command_words_preserve_quotes_and_scanner_state(void) {
   const struct {
     const char *source;
-    enum TokenType token;
+    enum Token token;
   } fixtures[] = {
     {"export x=1", DECLARATION_COMMAND},
     {"'ex'port x=1", DECLARATION_COMMAND},
@@ -2752,9 +2753,9 @@ static void test_static_command_words_preserve_quotes_and_scanner_state(void) {
 static void test_layout_boundaries_do_not_turn_invalid_source_into_end(void) {
   const struct {
     const char *source;
-    enum TokenType continuation;
-    enum TokenType closer;
-    enum TokenType expected;
+    enum Token continuation;
+    enum Token closer;
+    enum Token expected;
   } cases[] = {
     {"\n", TERM_CONTINUATION, TOKEN_COUNT, TOKEN_COUNT},
     {"\n\n", TERM_CONTINUATION, TOKEN_COUNT, TERM_BOUNDARY},
@@ -2791,7 +2792,7 @@ static void test_document_newline_boundaries_preserve_document_ownership(void) {
   const struct {
     const char *source;
     int document;
-    enum TokenType expected;
+    enum Token expected;
   } cases[] = {
     {"\necho next\n", PENDING, TOKEN_COUNT},
     {" \necho next\n", PENDING, TOKEN_COUNT},
@@ -3835,7 +3836,7 @@ static void assert_source_step(
   struct Scanner *scanner,
   const int32_t *input,
   size_t length,
-  enum TokenType symbol,
+  enum Token symbol,
   size_t mark
 ) {
   bool valid[TOKEN_COUNT] = {false};
@@ -3851,12 +3852,31 @@ static void assert_source_step(
   assert_scanner_matches_snapshot(scanner, state, state_length);
 }
 
+static void test_quoted_escape_prefix_survives_serialization(void) {
+  struct Scanner scanner = {0};
+  assert(scanner_source_ready(&scanner));
+  const int32_t source[] = {'\\', 'x', '4', '1', '2', '\''};
+  assert(source_context_push(&scanner, DOLLAR_SQ_OPEN));
+  assert_source_step(&scanner, source, 6, DOLLAR_SINGLE_QUOTE_ESCAPE, 0);
+  assert_source_step(&scanner, source, 6, ESCAPE_INTRODUCER_PIECE, 1);
+  assert_source_step(&scanner, source + 1, 5, ESCAPE_INTRODUCER_PIECE, 1);
+  assert_source_step(
+    &scanner,
+    source + 2,
+    4,
+    DOLLAR_SINGLE_QUOTE_ESCAPE_BEGIN_PIECE,
+    2
+  );
+  assert(!scanner.emission.active);
+  clear_scanner(&scanner);
+}
+
 static void
 test_separators_preserve_operator_identity_and_pending_documents(void) {
   const struct {
     const char *source;
-    enum TokenType expected;
-    enum TokenType piece;
+    enum Token expected;
+    enum Token piece;
     size_t width;
   } cases[] = {
     {";", PUNCT_SEMICOLON, PUNCT_SEMICOLON_CHARACTER, 1},
@@ -3958,7 +3978,7 @@ test_logical_lexical_emission_keeps_individual_physical_pairs(void) {
   const int32_t input[] = {'f', 'o', '\\', '\n', '\\', '\n', 'o', ' '};
   struct Scanner scanner = {0};
   const struct {
-    enum TokenType symbol;
+    enum Token symbol;
     size_t mark;
   } steps[] = {
     {WORD_INITIAL_LITERAL_BEGIN, 0},
@@ -3995,8 +4015,8 @@ static void
 test_word_entry_classifies_and_owns_source_in_normal_and_recovery_scans(void) {
   const struct {
     const char *source;
-    enum TokenType symbol;
-    enum TokenType piece;
+    enum Token symbol;
+    enum Token piece;
     size_t remaining;
     size_t first_width;
   } fixtures[] = {
@@ -4163,8 +4183,8 @@ test_word_entry_classifies_and_owns_source_in_normal_and_recovery_scans(void) {
 
       bool recovery_literal =
         recovery != 0 && fixtures[index].symbol == WORD_INITIAL_LITERAL_BEGIN;
-      enum TokenType piece = recovery_literal ? WORD_INITIAL_LITERAL_BEGIN_WHOLE
-                                              : fixtures[index].piece;
+      enum Token piece = recovery_literal ? WORD_INITIAL_LITERAL_BEGIN_WHOLE
+                                          : fixtures[index].piece;
       size_t first_width = recovery_literal ? fixtures[index].remaining
                                             : fixtures[index].first_width;
       valid[piece] = true;
@@ -4187,9 +4207,9 @@ static void
 test_whole_source_requires_its_classification_and_nonempty_range(void) {
   const struct {
     const char *source;
-    enum TokenType begin;
-    enum TokenType whole;
-    enum TokenType piece;
+    enum Token begin;
+    enum Token whole;
+    enum Token piece;
     size_t width;
   } fixtures[] = {
     {"echo ",
@@ -4267,8 +4287,8 @@ static void test_tilde_word_entry_uses_the_grammar_owned_lexical_context(void) {
   const struct {
     bool tilde;
     bool recovery;
-    enum TokenType symbol;
-    enum TokenType emission;
+    enum Token symbol;
+    enum Token emission;
     size_t remaining;
   } fixtures[] = {
     {false, false, WORD_INITIAL_LITERAL_BEGIN, WORD_INITIAL_LITERAL_BEGIN, 5},
@@ -4308,7 +4328,7 @@ static void test_pending_emission_rejects_disabled_and_stale_source(void) {
   const struct {
     const int32_t *input;
     size_t length;
-    enum TokenType valid;
+    enum Token valid;
   } rejected[] = {
     {source + 2, 3, LITERAL_BEGIN_PIECE},
     {source + 2, 3, LINE_CONTINUATION},
@@ -4332,9 +4352,9 @@ static void test_pending_emission_rejects_disabled_and_stale_source(void) {
 static void test_lexical_source_rejects_another_begin_after_restore(void) {
   const struct {
     const char *source;
-    enum TokenType begin;
-    enum TokenType piece;
-    enum TokenType other;
+    enum Token begin;
+    enum Token piece;
+    enum Token other;
     size_t width;
     size_t contexts;
   } fixtures[] = {
@@ -4417,8 +4437,8 @@ static void test_physical_prefix_and_character_keep_the_same_begin(void) {
   );
   assert(scanner.emission.remaining == 2);
   const struct {
-    enum TokenType source;
-    enum TokenType other;
+    enum Token source;
+    enum Token other;
   } pieces[] = {
     {WORD_INITIAL_DOLLAR_EXPANSION_START_PREFIX,
       WORD_INITIAL_DOLLAR_SQ_DOLLAR_PREFIX},
@@ -4450,7 +4470,7 @@ static void test_physical_prefix_and_character_keep_the_same_begin(void) {
 
 static void test_saved_source_requires_a_begin_token(void) {
   const int32_t source[] = {'e', 'c', 'h', 'o', ' '};
-  const enum TokenType owners[] = {
+  const enum Token owners[] = {
     HERE_DOCUMENT_SEQUENCE_END,
     WORD_INITIAL_LITERAL_BEGIN_PIECE,
     PUNCT_RIGHT_PARENTHESIS_PREFIX,
@@ -4514,12 +4534,12 @@ static void
 test_arithmetic_classification_restores_the_enclosing_context(void) {
   const struct {
     int32_t source[4];
-    enum TokenType symbol;
+    enum Token symbol;
   } cases[] = {
     {{'(', '1', ')', ')'}, ARITHMETIC_LEFT_PARENTHESIS},
     {{'(', '@', ')', ')'}, ARITHMETIC_SOURCE_LEFT_PARENTHESIS},
   };
-  const enum TokenType parents[] = {DQ_OPEN, SQ_OPEN, COMMAND_OPEN};
+  const enum Token parents[] = {DQ_OPEN, SQ_OPEN, COMMAND_OPEN};
   for (size_t parent = 0; parent < ARRAY_LENGTH(parents); parent += 1) {
     for (size_t index = 0; index < ARRAY_LENGTH(cases); index += 1) {
       struct Scanner scanner = {0};
@@ -4670,8 +4690,8 @@ test_multiline_end_text_keeps_internal_tabs_after_each_restore(void) {
       0
     );
     assert(scanner.active_frame.documents[0].end_text_consumed);
-    enum TokenType piece = quoted ? QUOTED_HERE_DOCUMENT_END_TEXT_BEGIN_PIECE
-                                  : HERE_DOCUMENT_END_TEXT_BEGIN_PIECE;
+    enum Token piece = quoted ? QUOTED_HERE_DOCUMENT_END_TEXT_BEGIN_PIECE
+                              : HERE_DOCUMENT_END_TEXT_BEGIN_PIECE;
     assert_source_step(&scanner, source, 5, piece, 1);
     assert_source_step(&scanner, source + 1, 4, piece, 3);
     assert_source_step(&scanner, source + 4, 1, HERE_DOCUMENT_END_LINE_END, 0);
@@ -4692,7 +4712,7 @@ test_multiline_end_text_keeps_internal_tabs_after_each_restore(void) {
 static void test_retained_command_headers_restore_and_consume_once(void) {
   const struct {
     enum BackquoteToken token;
-    enum TokenType expected;
+    enum Token expected;
     const char *source;
   } cases[] = {
     {BACKQUOTE_TOKEN_WORD, RETAINED_WORD_BEGIN, "next"},
@@ -4898,7 +4918,7 @@ static void test_embedded_here_document_read_failures_terminate(void) {
 static void test_source_callback_allocation_failures_are_transactional(void) {
   assert(reuse_live_allocations == 0);
   const int32_t source[] = {'f', 'o', '\\', '\n', 'o', ' '};
-  const enum TokenType symbols[] = {
+  const enum Token symbols[] = {
     WORD_INITIAL_LITERAL_BEGIN,
     WORD_INITIAL_LITERAL_BEGIN_PIECE,
     LINE_CONTINUATION,
@@ -5050,7 +5070,7 @@ test_document_boundary_allocation_failures_do_not_close_the_term(void) {
 #ifdef TREE_SITTER_REUSE_ALLOCATOR
 static void test_payload_cache_commits_only_after_success(void) {
   const int32_t source[] = {'f', 'o', '\\', '\n', 'o', ' '};
-  const enum TokenType symbols[] = {
+  const enum Token symbols[] = {
     WORD_INITIAL_LITERAL_BEGIN,
     WORD_INITIAL_LITERAL_BEGIN_PIECE,
     LINE_CONTINUATION,
@@ -5188,6 +5208,7 @@ int main(void) {
   test_arithmetic_delimiters_preserve_nested_quote_context();
   test_substitution_hash_delimiter_words();
   test_dollar_single_quote_escape_units();
+  test_quoted_escape_prefix_survives_serialization();
   test_dollar_single_quote_delimiter_bytes_survive_state_restore();
   test_delimiter_scan_resource_rollback();
   test_logical_lexical_emission_keeps_individual_physical_pairs();
