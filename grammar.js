@@ -119,9 +119,6 @@ const PHYSICAL_RULES = {
   _assignment_tilde_start: "~",
   _parameter_tilde_start: "~",
   _punct_right_bracket: "]",
-  _word_pattern_bracket_open: "[",
-  _word_initial_pattern_bracket_open: "[",
-  _parameter_pattern_bracket_open: "[",
   _pattern_special_left_bracket: "[",
   _punct_left_parenthesis: "(",
   _punct_right_parenthesis: ")",
@@ -200,20 +197,11 @@ const bracketFallback = ($, first, literal, bracket, end) =>
     ),
     end,
   );
-const wordPatternSpecialSources = ($) => [$.pattern_character_class_source];
-
 const patternBracketPlainAtoms = ($, character) => [
   character,
   $._pattern_operator_bracket_character,
   $.pattern_bracket_hyphen_source,
   ...structuredSourceParts($),
-];
-
-const parameterPatternSpecialSources = ($) => [
-  alias(
-    $._parameter_pattern_character_class_source,
-    $.pattern_character_class_source,
-  ),
 ];
 
 const tildeExpansion = ($, start, user, end) =>
@@ -286,14 +274,6 @@ const arithmeticBinaryOperatorRules = () => {
   }
   return rules;
 };
-const parenthesizedArithmetic = ($, expression) =>
-  seq(
-    physical($, $._punct_left_parenthesis, "("),
-    optional($._arithmetic_layout),
-    field("expression", expression),
-    arithmeticBoundaryLayout($, $._arithmetic_closing_boundary),
-    physical($, $._punct_right_parenthesis, ")"),
-  );
 const arithmeticExpansionStart = (
   $,
   marker,
@@ -399,12 +379,29 @@ const backquoteSubstitution = ($, start) =>
     optional(field("remainder", $.backquote_remainder)),
     physical($, $._backquote_end, "`"),
   );
-const completeCommandsTail = ($) =>
+const pipeTail = ($) =>
   seq(
-    $.complete_commands,
-    optional($.linebreak),
-    optional($._free_trailing_layout),
+    optional(seq($._pipe_continuation, optional($._horizontal_layout))),
+    physical($, $._punct_pipe, "|"),
+    optional($._linebreak_layout),
+    field("command", $.command),
   );
+const andOrTail = ($) =>
+  seq(
+    optional(seq($._and_or_continuation, optional($._horizontal_layout))),
+    field("operator", choice($._and_if, $._or_if)),
+    optional($._linebreak_layout),
+    field("pipeline", $.pipeline),
+  );
+const listTail = ($, leading = true) =>
+  seq(
+    ...(leading ? [optional($._horizontal_layout)] : []),
+    field("separator", $.separator_op),
+    optional($._horizontal_layout),
+    field("and_or", $.and_or),
+  );
+const completeCommandsTail = ($, commands = $.complete_commands) =>
+  seq(commands, optional($.linebreak), optional($._free_trailing_layout));
 
 const completeCommandTerminator = ($, leadingLayout = true) =>
   seq(
@@ -484,10 +481,6 @@ const commandSubstitution = ($, start, prefix) =>
     ),
     seq(start, $._command_substitution_remainder_end),
   );
-const patternSpecialStart = ($, marker) =>
-  seq(physical($, $._pattern_special_left_bracket, "["), marker);
-const patternSpecialEnd = ($, marker) =>
-  seq(marker, physical($, $._punct_right_bracket, "]"));
 const patternCharacterClassBody = ($, content) =>
   choice(
     field("name", content),
@@ -506,12 +499,11 @@ const patternCharacterClassSource = ($, content) =>
   prec.dynamic(
     PATTERN_PRECEDENCE.specialElement,
     seq(
-      patternSpecialStart($, physical($, $._punct_colon, ":")),
+      physical($, $._pattern_special_left_bracket, "["),
+      physical($, $._punct_colon, ":"),
       patternCharacterClassBody($, content),
-      patternSpecialEnd(
-        $,
-        physical($, $._pattern_character_class_end_colon, ":"),
-      ),
+      physical($, $._pattern_character_class_end_colon, ":"),
+      physical($, $._punct_right_bracket, "]"),
     ),
   );
 
@@ -597,13 +589,6 @@ const parameterPatternSource = ($) =>
     seq($._parameter_tilde_source, repeat($._parameter_pattern_part)),
     repeat1($._parameter_pattern_part),
   );
-const caseClauseItems = ($) =>
-  choice(
-    $._esac_keyword_source,
-    seq(field("items", $.case_list), $._esac_keyword_source),
-    seq(field("items", $.case_list_ns), $._esac_keyword_source),
-  );
-
 const conditionalThenHeader = ($, keyword) =>
   seq(
     keyword,
@@ -618,16 +603,6 @@ const conditionalThenBranch = ($, header, tail) =>
     field("consequence", $.compound_list),
     optional($._closing_layout),
     tail,
-  );
-
-const ifClause = ($) =>
-  conditionalThenBranch(
-    $,
-    $._if_then_header,
-    choice(
-      $._fi_keyword_source,
-      seq(field("alternative", $.else_part), $._fi_keyword_source),
-    ),
   );
 
 const loopClause = ($, header) => seq(header, field("body", $.do_group));
@@ -682,6 +657,12 @@ const namedCommand = ($, name, fieldName) =>
     ),
   );
 
+const prefixedCommand = ($) =>
+  seq(
+    field("prefix", $.cmd_prefix),
+    optional(seq($._word_separator, namedCommand($, $.cmd_word, "word"))),
+  );
+
 const forwardingArgumentWord = ($) =>
   choice(
     ...[
@@ -709,46 +690,13 @@ const retainedCommandRules = (kind) => {
   const node = ($, part) => alias($[name(part)], $[part]);
   const headOrTail = (head, tail, initial = tail) =>
     choice(seq(head, repeat(tail)), seq(initial, repeat(tail)));
-  const pipeTail = ($) =>
-    seq(
-      optional(seq($._pipe_continuation, optional($._horizontal_layout))),
-      physical($, $._punct_pipe, "|"),
-      optional($._linebreak_layout),
-      field("command", $.command),
-    );
-  const andOrTail = ($) =>
-    seq(
-      optional(seq($._and_or_continuation, optional($._horizontal_layout))),
-      field("operator", choice($._and_if, $._or_if)),
-      optional($._linebreak_layout),
-      field("pipeline", $.pipeline),
-    );
-  const listTail = ($, leading = true) =>
-    seq(
-      ...(leading ? [optional($._horizontal_layout)] : []),
-      field("separator", $.separator_op),
-      optional($._horizontal_layout),
-      field("and_or", $.and_or),
-    );
   const commandsTail = ($) =>
-    seq(
-      node($, "complete_commands"),
-      optional($.linebreak),
-      optional($._free_trailing_layout),
-    );
+    completeCommandsTail($, node($, "complete_commands"));
   return {
     [name("simple_command")]: ($) =>
       kind !== "assignment"
         ? field("suffix", node($, "cmd_suffix"))
-        : choice(
-            seq(
-              field("prefix", $.cmd_prefix),
-              optional(
-                seq($._word_separator, namedCommand($, $.cmd_word, "word")),
-              ),
-            ),
-            namedCommand($, $.cmd_word, "word"),
-          ),
+        : choice(prefixedCommand($), namedCommand($, $.cmd_word, "word")),
     ...(kind !== "assignment"
       ? {
           [name("cmd_suffix")]: ($) =>
@@ -879,31 +827,6 @@ const hereDocumentBody = ($, quoted) =>
     ),
   );
 
-const redirectList = ($) =>
-  seq(
-    field("redirect", $.io_redirect),
-    repeat(choice(...commandRedirectContinuations($))),
-  );
-
-const redirectableCompoundCommand = ($) =>
-  prec.right(
-    seq(
-      field("body", $.compound_command),
-      optional(
-        seq(
-          $._redirect_list_begin,
-          optional($._horizontal_layout),
-          field("redirects", $.redirect_list),
-        ),
-      ),
-      optional(
-        field(
-          "remainder",
-          alias($._backquote_compound_remainder, $.backquote_remainder),
-        ),
-      ),
-    ),
-  );
 const patternBracketExpression = ($, tail, opener) =>
   prec.dynamic(
     PATTERN_PRECEDENCE.expression,
@@ -1067,33 +990,9 @@ export default grammar({
     complete_command: ($) =>
       seq(field("body", $.list), optional(completeCommandTerminator($))),
 
-    list: ($) =>
-      seq(
-        field("and_or", $.and_or),
-        repeat(
-          seq(
-            optional($._horizontal_layout),
-            field("separator", $.separator_op),
-            optional($._horizontal_layout),
-            field("and_or", $.and_or),
-          ),
-        ),
-      ),
+    list: ($) => seq(field("and_or", $.and_or), repeat(listTail($))),
 
-    and_or: ($) =>
-      seq(
-        field("pipeline", $.pipeline),
-        repeat(
-          seq(
-            optional(
-              seq($._and_or_continuation, optional($._horizontal_layout)),
-            ),
-            field("operator", choice($._and_if, $._or_if)),
-            optional($._linebreak_layout),
-            field("pipeline", $.pipeline),
-          ),
-        ),
-      ),
+    and_or: ($) => seq(field("pipeline", $.pipeline), repeat(andOrTail($))),
 
     pipeline: ($) =>
       seq(
@@ -1106,18 +1005,7 @@ export default grammar({
         field("sequence", $.pipe_sequence),
       ),
 
-    pipe_sequence: ($) =>
-      seq(
-        field("command", $.command),
-        repeat(
-          seq(
-            optional(seq($._pipe_continuation, optional($._horizontal_layout))),
-            physical($, $._punct_pipe, "|"),
-            optional($._linebreak_layout),
-            field("command", $.command),
-          ),
-        ),
-      ),
+    pipe_sequence: ($) => seq(field("command", $.command), repeat(pipeTail($))),
 
     command: ($) =>
       choice(
@@ -1126,7 +1014,25 @@ export default grammar({
         field("body", $.function_definition),
       ),
 
-    _redirectable_compound_command: ($) => redirectableCompoundCommand($),
+    _redirectable_compound_command: ($) =>
+      prec.right(
+        seq(
+          field("body", $.compound_command),
+          optional(
+            seq(
+              $._redirect_list_begin,
+              optional($._horizontal_layout),
+              field("redirects", $.redirect_list),
+            ),
+          ),
+          optional(
+            field(
+              "remainder",
+              alias($._backquote_compound_remainder, $.backquote_remainder),
+            ),
+          ),
+        ),
+      ),
 
     separator_op: ($) =>
       choice(
@@ -1243,7 +1149,11 @@ export default grammar({
         $.until_clause,
       ),
 
-    redirect_list: ($) => redirectList($),
+    redirect_list: ($) =>
+      seq(
+        field("redirect", $.io_redirect),
+        repeat(choice(...commandRedirectContinuations($))),
+      ),
 
     brace_group: ($) =>
       seq(
@@ -1297,7 +1207,17 @@ export default grammar({
 
     _elif_then_header: ($) => conditionalThenHeader($, $._elif_keyword_source),
 
-    if_clause: ($) => prec.right(ifClause($)),
+    if_clause: ($) =>
+      prec.right(
+        conditionalThenBranch(
+          $,
+          $._if_then_header,
+          choice(
+            $._fi_keyword_source,
+            seq(field("alternative", $.else_part), $._fi_keyword_source),
+          ),
+        ),
+      ),
 
     else_part: ($) =>
       prec.right(
@@ -1351,7 +1271,15 @@ export default grammar({
         optional($._linebreak_layout),
       ),
 
-    case_clause: ($) => seq($._case_clause_header, caseClauseItems($)),
+    case_clause: ($) =>
+      seq(
+        $._case_clause_header,
+        choice(
+          $._esac_keyword_source,
+          seq(field("items", $.case_list), $._esac_keyword_source),
+          seq(field("items", $.case_list_ns), $._esac_keyword_source),
+        ),
+      ),
 
     case_list_ns: ($) =>
       choice(
@@ -1417,13 +1345,7 @@ export default grammar({
       ),
     _dsemi: ($) => alias($._dsemi_lexeme, $.dsemi),
     simple_command: ($) =>
-      choice(
-        seq(
-          field("prefix", $.cmd_prefix),
-          optional(seq($._word_separator, namedCommand($, $.cmd_word, "word"))),
-        ),
-        namedCommand($, $.cmd_name, "name"),
-      ),
+      choice(prefixedCommand($), namedCommand($, $.cmd_name, "name")),
 
     cmd_prefix: ($) =>
       seq(
@@ -1873,14 +1795,17 @@ export default grammar({
 
     _pattern_bracket_member: ($) =>
       choice(
-        ...wordPatternSpecialSources($),
+        $.pattern_character_class_source,
         $.pattern_bracket_range_source,
         ...patternBracketPlainAtoms($, $.pattern_bracket_character_source),
       ),
 
     _parameter_pattern_bracket_member: ($) =>
       choice(
-        ...parameterPatternSpecialSources($),
+        alias(
+          $._parameter_pattern_character_class_source,
+          $.pattern_character_class_source,
+        ),
         alias(
           $._parameter_pattern_bracket_range,
           $.pattern_bracket_range_source,
@@ -2280,7 +2205,13 @@ export default grammar({
       ),
 
     parenthesized_arithmetic: ($) =>
-      parenthesizedArithmetic($, $._arithmetic_assignment_expression),
+      seq(
+        physical($, $._punct_left_parenthesis, "("),
+        optional($._arithmetic_layout),
+        field("expression", $._arithmetic_assignment_expression),
+        arithmeticBoundaryLayout($, $._arithmetic_closing_boundary),
+        physical($, $._punct_right_parenthesis, ")"),
+      ),
 
     arithmetic_number: ($) =>
       choice(

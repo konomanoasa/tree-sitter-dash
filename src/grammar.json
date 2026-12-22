@@ -12205,81 +12205,6 @@
         }
       ]
     },
-    "_word_pattern_bracket_open_physical": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_word_pattern_bracket_open"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_word_pattern_bracket_open_prefix"
-          }
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_word_pattern_bracket_open_character"
-          },
-          "named": false,
-          "value": "["
-        }
-      ]
-    },
-    "_word_initial_pattern_bracket_open_physical": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_word_initial_pattern_bracket_open"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_word_initial_pattern_bracket_open_prefix"
-          }
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_word_initial_pattern_bracket_open_character"
-          },
-          "named": false,
-          "value": "["
-        }
-      ]
-    },
-    "_parameter_pattern_bracket_open_physical": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_parameter_pattern_bracket_open"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_pattern_bracket_open_prefix"
-          }
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_pattern_bracket_open_character"
-          },
-          "named": false,
-          "value": "["
-        }
-      ]
-    },
     "_pattern_special_left_bracket_physical": {
       "type": "SEQ",
       "members": [
@@ -13949,36 +13874,31 @@
         "type": "SEQ",
         "members": [
           {
+            "type": "SYMBOL",
+            "name": "_pattern_special_left_bracket_physical"
+          },
+          {
             "type": "SEQ",
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_pattern_special_left_bracket_physical"
+                "name": "_punct_colon"
               },
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_punct_colon"
-                  },
-                  {
-                    "type": "REPEAT",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_punct_colon_prefix"
-                    }
-                  },
-                  {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_punct_colon_character"
-                    },
-                    "named": false,
-                    "value": ":"
-                  }
-                ]
+                "type": "REPEAT",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_punct_colon_prefix"
+                }
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_punct_colon_character"
+                },
+                "named": false,
+                "value": ":"
               }
             ]
           },
@@ -14085,35 +14005,30 @@
             "type": "SEQ",
             "members": [
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_pattern_character_class_end_colon"
-                  },
-                  {
-                    "type": "REPEAT",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_pattern_character_class_end_colon_prefix"
-                    }
-                  },
-                  {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_pattern_character_class_end_colon_character"
-                    },
-                    "named": false,
-                    "value": ":"
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_pattern_character_class_end_colon"
               },
               {
-                "type": "SYMBOL",
-                "name": "_punct_right_bracket_physical"
+                "type": "REPEAT",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_pattern_character_class_end_colon_prefix"
+                }
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_pattern_character_class_end_colon_character"
+                },
+                "named": false,
+                "value": ":"
               }
             ]
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_punct_right_bracket_physical"
           }
         ]
       }
@@ -14125,36 +14040,31 @@
         "type": "SEQ",
         "members": [
           {
+            "type": "SYMBOL",
+            "name": "_pattern_special_left_bracket_physical"
+          },
+          {
             "type": "SEQ",
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_pattern_special_left_bracket_physical"
+                "name": "_punct_colon"
               },
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_punct_colon"
-                  },
-                  {
-                    "type": "REPEAT",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_punct_colon_prefix"
-                    }
-                  },
-                  {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_punct_colon_character"
-                    },
-                    "named": false,
-                    "value": ":"
-                  }
-                ]
+                "type": "REPEAT",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_punct_colon_prefix"
+                }
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_punct_colon_character"
+                },
+                "named": false,
+                "value": ":"
               }
             ]
           },
@@ -14276,35 +14186,30 @@
             "type": "SEQ",
             "members": [
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_pattern_character_class_end_colon"
-                  },
-                  {
-                    "type": "REPEAT",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_pattern_character_class_end_colon_prefix"
-                    }
-                  },
-                  {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_pattern_character_class_end_colon_character"
-                    },
-                    "named": false,
-                    "value": ":"
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_pattern_character_class_end_colon"
               },
               {
-                "type": "SYMBOL",
-                "name": "_punct_right_bracket_physical"
+                "type": "REPEAT",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_pattern_character_class_end_colon_prefix"
+                }
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_pattern_character_class_end_colon_character"
+                },
+                "named": false,
+                "value": ":"
               }
             ]
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_punct_right_bracket_physical"
           }
         ]
       }

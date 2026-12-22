@@ -2320,6 +2320,38 @@ static void test_bracket_chains_round_trip_and_reject_unknown_phases(void) {
   clear_scanner(&scanner);
 }
 
+static void test_here_document_state_requires_frame_documents_and_stages(void) {
+  struct Scanner scanner = {0};
+  struct Scanner empty = {0};
+  struct Scanner restored = {0};
+  char empty_state[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
+  unsigned empty_length = snapshot_scanner(&empty, empty_state);
+  assert(scanner_source_ready(&scanner));
+  assert(append_pending_document(&scanner, make_document("END", false, false)));
+  assert(activate_startable_pending_documents(&scanner));
+  assert(source_context_push(&scanner, HERE_DOCUMENT_BODY_START));
+  assert(scanner.contexts[0].stage_count + 2 == scanner.source.stage_count);
+  char serialized[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
+  unsigned length = snapshot_scanner(&scanner, serialized);
+  test_state_deserialize(&restored, serialized, length);
+  assert_scanner_matches_snapshot(&restored, serialized, length);
+
+  scanner.source.stage_count -= 1;
+  length = snapshot_scanner(&scanner, serialized);
+  test_state_deserialize(&restored, serialized, length);
+  assert_scanner_matches_snapshot(&restored, empty_state, empty_length);
+  scanner.source.stage_count += 1;
+
+  scanner.suspended_frames = ts_calloc(1, sizeof(*scanner.suspended_frames));
+  assert(scanner.suspended_frames != NULL);
+  scanner.suspended_frame_count = 1;
+  length = snapshot_scanner(&scanner, serialized);
+  test_state_deserialize(&restored, serialized, length);
+  assert_scanner_matches_snapshot(&restored, empty_state, empty_length);
+  clear_scanner(&restored);
+  clear_scanner(&scanner);
+}
+
 static void test_lone_word_contexts_round_trip_and_block_the_remainder(void) {
   struct Scanner scanner = {0};
   struct Scanner empty = {0};
@@ -4468,6 +4500,23 @@ static void test_physical_prefix_and_character_keep_the_same_begin(void) {
   clear_scanner(&scanner);
 }
 
+static void test_arithmetic_fragment_escape_stops_at_backquote_boundary(void) {
+  const int32_t source[] = {'\\', '\\', '`', 'x'};
+  struct Scanner scanner = {0};
+  assert(scanner_source_ready(&scanner));
+  assert(source_context_push(&scanner, BACKQUOTE_START));
+  assert(source_context_push(&scanner, ARITHMETIC_SOURCE_LEFT_PARENTHESIS));
+  assert_source_step(
+    &scanner,
+    source,
+    ARRAY_LENGTH(source),
+    ARITHMETIC_SOURCE_FRAGMENT_BEGIN,
+    0
+  );
+  assert(scanner.emission.remaining == 2);
+  clear_scanner(&scanner);
+}
+
 static void test_saved_source_requires_a_begin_token(void) {
   const int32_t source[] = {'e', 'c', 'h', 'o', ' '};
   const enum Token owners[] = {
@@ -5184,6 +5233,7 @@ int main(void) {
   test_substitution_contexts_suspend_the_enclosing_body_stage();
   test_source_context_counts_round_trip_and_reject_overflow();
   test_bracket_chains_round_trip_and_reject_unknown_phases();
+  test_here_document_state_requires_frame_documents_and_stages();
   test_lone_word_contexts_round_trip_and_block_the_remainder();
   test_document_eof_follows_removed_source_at_line_start();
   test_bracket_probe_takes_range_endpoints_literally();
@@ -5219,6 +5269,7 @@ int main(void) {
   test_pending_emission_rejects_disabled_and_stale_source();
   test_lexical_source_rejects_another_begin_after_restore();
   test_physical_prefix_and_character_keep_the_same_begin();
+  test_arithmetic_fragment_escape_stops_at_backquote_boundary();
   test_saved_source_requires_a_begin_token();
   test_quote_context_commits_after_physical_punctuation();
   test_arithmetic_classification_restores_the_enclosing_context();
