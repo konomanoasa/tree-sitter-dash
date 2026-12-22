@@ -368,8 +368,13 @@ static inline bool source_feed_stage(
   return source_feed_stage(cursor, index + 1, character);
 }
 
+static inline bool source_is_scalar(int32_t value) {
+  return value >= 0 && value <= 0x10ffff && (value < 0xd800 || value > 0xdfff);
+}
+
 static inline bool source_feed(struct SourceCursor *cursor, int32_t value) {
   if (
+    !source_is_scalar(value) ||
     cursor->failed ||
     cursor->ended ||
     cursor->raw_count == SIZE_MAX ||

@@ -21,11 +21,16 @@ const warnings = ["-Wall", "-Wextra", "-Werror", "-pedantic"];
 const [grammar] = grammars;
 const scanner = "src/scanner.c";
 const contract = "test/scanner.test.c";
+const binding = "test/c/bindings.test.c";
 const sources = [
+  "bindings/c/tree_sitter/tree-sitter-dash.h",
+  "bindings/go/scanner.c",
+  "bindings/swift/dash.h",
   ...grammar.externalFiles.filter(
     (file) => file.endsWith(".h") && file !== "src/tokens.h",
   ),
   scanner,
+  binding,
   contract,
 ];
 
@@ -222,10 +227,25 @@ function main(args) {
   const directory = mkdtempSync(join(tmpdir(), `${packageName}-scanner-`));
   try {
     if (!testing) {
-      for (const source of sources)
+      for (const source of sources) {
+        const env = { ...process.env };
+        if (source === binding) {
+          const include = run(
+            "pkg-config",
+            ["--variable=includedir", "tree-sitter"],
+            {
+              stdio: "pipe",
+            },
+          ).stdout.trim();
+          env.CPATH = [join(root, "bindings/c"), include, env.CPATH]
+            .filter(Boolean)
+            .join(delimiter);
+        }
         run(clangd, ["--log=error", "--tweaks=", `--check=${source}`], {
+          env,
           timeout: diagnosticTimeoutMs,
         });
+      }
       checkAllocatorSymbols(clang, directory);
       run(clangFormat, ["--dry-run", "--Werror", ...sources]);
       return;
