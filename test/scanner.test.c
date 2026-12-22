@@ -1227,7 +1227,7 @@ test_embedded_readers_apply_source_views_before_comments_and_closers(void) {
       fixtures[index].stages
     );
     assert(
-      skip_embedded_construct(NULL, &fixture.lookahead.lexer, ')') ==
+      skip_embedded_construct(NULL, &fixture.lookahead.lexer, ')', false) ==
       ARITHMETIC_VALIDATION_VALID
     );
     assert(fixture.lookahead.lexer.lookahead == fixtures[index].next);
@@ -2503,7 +2503,7 @@ static void test_bracket_probe_takes_range_endpoints_literally(void) {
     assert(scan_pattern_bracket(
       NULL,
       &fixture.lookahead.lexer,
-      PATTERN_WORD,
+      (struct PatternMode){0},
       &chains,
       &complete
     ));
@@ -2875,10 +2875,10 @@ static void test_old_state_is_rejected(void) {
   unsigned length = snapshot_scanner(scanner, serialized);
   serialized[0] = SCANNER_SERIALIZATION_VERSION - 1;
 
-  restored->assignment_tilde_allowed = true;
+  restored->tilde_allowed = true;
   restored->backquote_depth = 9;
   test_state_deserialize(restored, serialized, length);
-  assert(!restored->assignment_tilde_allowed);
+  assert(!restored->tilde_allowed);
   assert(restored->backquote_depth == 0);
   assert(restored->pending_count == 0);
 
@@ -4347,6 +4347,37 @@ static void test_tilde_word_entry_uses_the_grammar_owned_lexical_context(void) {
   }
 }
 
+static void
+test_nested_parameters_restore_assignment_context_after_serialization(void) {
+  struct Scanner scanner = {0};
+  const int32_t equals[] = {'='};
+  const int32_t assign[] = {':', '='};
+  const int32_t colon[] = {'a', ':', '~'};
+  assert_source_step(&scanner, equals, 1, PUNCT_EQUALS, 0);
+  assert_source_step(&scanner, equals, 1, PUNCT_EQUALS_CHARACTER, 1);
+  assert(source_context_push(&scanner, PARAMETER_OPEN));
+  assert_source_step(&scanner, assign, 2, PARAMETER_VALUE_OPERATOR_BEGIN, 0);
+  assert_source_step(
+    &scanner,
+    assign,
+    2,
+    PARAMETER_VALUE_OPERATOR_BEGIN_PIECE,
+    2
+  );
+  assert(!scanner.assignment && scanner.tilde_allowed);
+  assert(source_context_push(&scanner, PARAMETER_OPEN));
+  assert_source_step(&scanner, colon, 3, PARAMETER_LITERAL_BEGIN, 0);
+  assert_source_step(&scanner, colon, 3, PARAMETER_LITERAL_BEGIN_PIECE, 3);
+  assert(source_context_pop(&scanner));
+  assert(!scanner.assignment);
+  assert(source_context_pop(&scanner));
+  assert(scanner.assignment);
+  assert_source_step(&scanner, colon, 3, ASSIGNMENT_LITERAL_BEGIN, 0);
+  assert_source_step(&scanner, colon, 3, ASSIGNMENT_LITERAL_BEGIN_PIECE, 2);
+  assert_source_step(&scanner, colon + 2, 1, ASSIGNMENT_TILDE_START, 0);
+  clear_scanner(&scanner);
+}
+
 static void test_pending_emission_rejects_disabled_and_stale_source(void) {
   const int32_t source[] = {'x', '\\', '\n', 'y', ' '};
   struct Scanner scanner = {0};
@@ -4948,7 +4979,7 @@ static void test_embedded_here_document_read_failures_terminate(void) {
     size_t first_allocation = reuse_allocation_calls;
     if (failure > 0) reuse_fail_allocation_call = first_allocation + failure;
     enum ArithmeticValidation result =
-      skip_embedded_construct(NULL, &fixture.lookahead.lexer, ')');
+      skip_embedded_construct(NULL, &fixture.lookahead.lexer, ')', false);
     reuse_fail_allocation_call = 0;
     if (failure == 0) {
       allocation_count = reuse_allocation_calls - first_allocation;
@@ -5266,6 +5297,7 @@ int main(void) {
   test_whole_source_requires_its_classification_and_nonempty_range();
   test_separators_preserve_operator_identity_and_pending_documents();
   test_tilde_word_entry_uses_the_grammar_owned_lexical_context();
+  test_nested_parameters_restore_assignment_context_after_serialization();
   test_pending_emission_rejects_disabled_and_stale_source();
   test_lexical_source_rejects_another_begin_after_restore();
   test_physical_prefix_and_character_keep_the_same_begin();

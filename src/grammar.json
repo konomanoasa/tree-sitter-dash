@@ -6187,38 +6187,6 @@
         }
       ]
     },
-    "_parameter_hyphen_lexeme": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_parameter_hyphen_begin"
-        },
-        {
-          "type": "REPEAT1",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_hyphen_begin_piece"
-          }
-        }
-      ]
-    },
-    "_parameter_question_lexeme": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_parameter_question_begin"
-        },
-        {
-          "type": "REPEAT1",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_question_begin_piece"
-          }
-        }
-      ]
-    },
     "_special_parameter_lexeme": {
       "type": "SEQ",
       "members": [
@@ -6236,76 +6204,33 @@
       ]
     },
     "_parameter_value_operator_lexeme": {
-      "type": "CHOICE",
+      "type": "SEQ",
       "members": [
         {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_parameter_value_operator_begin"
-            },
-            {
-              "type": "REPEAT1",
-              "content": {
-                "type": "SYMBOL",
-                "name": "_parameter_value_operator_begin_piece"
-              }
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "_parameter_value_operator_begin"
         },
         {
-          "type": "SYMBOL",
-          "name": "_parameter_hyphen_lexeme"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_parameter_question_lexeme"
+          "type": "REPEAT1",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_parameter_value_operator_begin_piece"
+          }
         }
       ]
     },
     "_parameter_pattern_operator_lexeme": {
-      "type": "CHOICE",
+      "type": "SEQ",
       "members": [
         {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_parameter_pattern_operator_begin"
-            },
-            {
-              "type": "REPEAT1",
-              "content": {
-                "type": "SYMBOL",
-                "name": "_parameter_pattern_operator_begin_piece"
-              }
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "_parameter_pattern_operator_begin"
         },
         {
-          "type": "PREC_RIGHT",
-          "value": 1,
+          "type": "REPEAT1",
           "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_special_parameter_hash_lexeme"
-              },
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_special_parameter_hash_lexeme"
-                  },
-                  {
-                    "type": "BLANK"
-                  }
-                ]
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_parameter_pattern_operator_begin_piece"
           }
         }
       ]
@@ -8508,8 +8433,13 @@
           "type": "FIELD",
           "name": "word",
           "content": {
-            "type": "SYMBOL",
-            "name": "word"
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_non_pathname_word"
+            },
+            "named": true,
+            "value": "word"
           }
         }
       ]
@@ -8867,8 +8797,13 @@
             "type": "FIELD",
             "name": "alternative",
             "content": {
-              "type": "SYMBOL",
-              "name": "word"
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_non_pathname_word"
+              },
+              "named": true,
+              "value": "word"
             }
           },
           {
@@ -8912,8 +8847,13 @@
                   "type": "FIELD",
                   "name": "alternative",
                   "content": {
-                    "type": "SYMBOL",
-                    "name": "word"
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_non_pathname_word"
+                    },
+                    "named": true,
+                    "value": "word"
                   }
                 }
               ]
@@ -10111,8 +10051,13 @@
       "type": "FIELD",
       "name": "word",
       "content": {
-        "type": "SYMBOL",
-        "name": "word"
+        "type": "ALIAS",
+        "content": {
+          "type": "SYMBOL",
+          "name": "_non_pathname_word"
+        },
+        "named": true,
+        "value": "word"
       }
     },
     "lessand": {
@@ -11006,33 +10951,85 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "_assignment_bracket_fallback"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_assignment_literal"
+              },
+              "named": true,
+              "value": "literal"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_bracket_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_star_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_question_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_word_structured_part"
+            }
+          ]
         },
         {
-          "type": "SYMBOL",
-          "name": "pattern_bracket_source"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_assignment_literal"
-          },
-          "named": true,
-          "value": "literal"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "pattern_star_source"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "pattern_question_source"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_word_structured_part"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_assignment_fallback_literal"
+              },
+              "named": true,
+              "value": "literal"
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_assignment_literal"
+                    },
+                    "named": true,
+                    "value": "literal"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_bracket_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_star_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_question_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_word_structured_part"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_assignment_bracket_fallback_end"
+            }
+          ]
         }
       ]
     },
@@ -11059,6 +11056,23 @@
     "word": {
       "type": "SYMBOL",
       "name": "_source_word"
+    },
+    "_non_pathname_word": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_non_pathname_word_begin"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_source_word"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_non_pathname_word_end"
+        }
+      ]
     },
     "_source_word": {
       "type": "CHOICE",
@@ -11198,50 +11212,319 @@
     "tilde_user": {
       "type": "REPEAT1",
       "content": {
-        "type": "SYMBOL",
-        "name": "_word_part"
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "literal"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_bracket_source"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_star_source"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_question_source"
+              }
+            ]
+          },
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_word_fallback_literal"
+                },
+                "named": true,
+                "value": "literal"
+              },
+              {
+                "type": "REPEAT",
+                "content": {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "literal"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_bracket_source"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_star_source"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_question_source"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_word_bracket_fallback_end"
+              }
+            ]
+          }
+        ]
       }
     },
     "_assignment_tilde_user": {
       "type": "REPEAT1",
       "content": {
-        "type": "SYMBOL",
-        "name": "_assignment_word_part"
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_assignment_literal"
+                },
+                "named": true,
+                "value": "literal"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_bracket_source"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_star_source"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_question_source"
+              }
+            ]
+          },
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_assignment_fallback_literal"
+                },
+                "named": true,
+                "value": "literal"
+              },
+              {
+                "type": "REPEAT",
+                "content": {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_assignment_literal"
+                      },
+                      "named": true,
+                      "value": "literal"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_bracket_source"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_star_source"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_question_source"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_assignment_bracket_fallback_end"
+              }
+            ]
+          }
+        ]
       }
     },
     "_parameter_tilde_user": {
       "type": "REPEAT1",
       "content": {
-        "type": "SYMBOL",
-        "name": "_parameter_pattern_part"
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_parameter_literal"
+                },
+                "named": true,
+                "value": "literal"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_parameter_pattern_bracket_expression"
+                },
+                "named": true,
+                "value": "pattern_bracket_source"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_star_source"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pattern_question_source"
+              }
+            ]
+          },
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_parameter_fallback_literal"
+                },
+                "named": true,
+                "value": "literal"
+              },
+              {
+                "type": "REPEAT",
+                "content": {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_parameter_literal"
+                      },
+                      "named": true,
+                      "value": "literal"
+                    },
+                    {
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_parameter_pattern_bracket_expression"
+                      },
+                      "named": true,
+                      "value": "pattern_bracket_source"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_star_source"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "pattern_question_source"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_parameter_bracket_fallback_end"
+              }
+            ]
+          }
+        ]
       }
     },
     "_word_part": {
       "type": "CHOICE",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "_word_bracket_fallback"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "literal"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_bracket_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_star_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_question_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_word_structured_part"
+            }
+          ]
         },
         {
-          "type": "SYMBOL",
-          "name": "pattern_bracket_source"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "literal"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "pattern_star_source"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "pattern_question_source"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_word_structured_part"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_word_fallback_literal"
+              },
+              "named": true,
+              "value": "literal"
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "literal"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_bracket_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_star_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_question_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_word_structured_part"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_word_bracket_fallback_end"
+            }
+          ]
         }
       ]
     },
@@ -12846,52 +13129,6 @@
         }
       ]
     },
-    "_word_bracket_fallback": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_word_fallback_literal"
-          },
-          "named": true,
-          "value": "literal"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "literal"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_bracket_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_star_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_question_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_word_structured_part"
-              }
-            ]
-          }
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_word_bracket_fallback_end"
-        }
-      ]
-    },
     "_assignment_fallback_literal": {
       "type": "SEQ",
       "members": [
@@ -12908,57 +13145,6 @@
         }
       ]
     },
-    "_assignment_bracket_fallback": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_assignment_fallback_literal"
-          },
-          "named": true,
-          "value": "literal"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_assignment_literal"
-                },
-                "named": true,
-                "value": "literal"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_bracket_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_star_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_question_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_word_structured_part"
-              }
-            ]
-          }
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_assignment_bracket_fallback_end"
-        }
-      ]
-    },
     "_parameter_fallback_literal": {
       "type": "SEQ",
       "members": [
@@ -12972,62 +13158,6 @@
             "type": "SYMBOL",
             "name": "_parameter_fallback_literal_begin_piece"
           }
-        }
-      ]
-    },
-    "_parameter_bracket_fallback": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_fallback_literal"
-          },
-          "named": true,
-          "value": "literal"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_parameter_pattern_literal"
-                },
-                "named": true,
-                "value": "literal"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_parameter_pattern_bracket_expression"
-                },
-                "named": true,
-                "value": "pattern_bracket_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_star_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "pattern_question_source"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_word_structured_part"
-              }
-            ]
-          }
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_parameter_bracket_fallback_end"
         }
       ]
     },
@@ -14998,36 +15128,13 @@
       "value": "special_parameter"
     },
     "_special_parameter_except_hash": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_special_parameter_lexeme"
-          },
-          "named": true,
-          "value": "special_parameter"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_hyphen_lexeme"
-          },
-          "named": true,
-          "value": "special_parameter"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_question_lexeme"
-          },
-          "named": true,
-          "value": "special_parameter"
-        }
-      ]
+      "type": "ALIAS",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_special_parameter_lexeme"
+      },
+      "named": true,
+      "value": "special_parameter"
     },
     "_unbraced_positional_parameter": {
       "type": "SEQ",
@@ -15158,32 +15265,20 @@
       ]
     },
     "parameter_word": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_parameter_tilde_source"
-            },
-            {
-              "type": "REPEAT",
-              "content": {
-                "type": "SYMBOL",
-                "name": "_parameter_pattern_part"
-              }
-            }
-          ]
-        },
-        {
-          "type": "REPEAT1",
-          "content": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_parameter_tilde_source"
+          },
+          {
             "type": "SYMBOL",
             "name": "_parameter_pattern_part"
           }
-        }
-      ]
+        ]
+      }
     },
     "_double_quoted_parameter_word": {
       "type": "REPEAT1",
@@ -15249,32 +15344,20 @@
       "type": "PREC_RIGHT",
       "value": 1,
       "content": {
-        "type": "CHOICE",
-        "members": [
-          {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_parameter_tilde_source"
-              },
-              {
-                "type": "REPEAT",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_parameter_pattern_part"
-                }
-              }
-            ]
-          },
-          {
-            "type": "REPEAT1",
-            "content": {
+        "type": "REPEAT1",
+        "content": {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_parameter_tilde_source"
+            },
+            {
               "type": "SYMBOL",
               "name": "_parameter_pattern_part"
             }
-          }
-        ]
+          ]
+        }
       }
     },
     "_parameter_tilde_source": {
@@ -15290,42 +15373,99 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "_parameter_bracket_fallback"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_parameter_literal"
+              },
+              "named": true,
+              "value": "literal"
+            },
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_parameter_pattern_bracket_expression"
+              },
+              "named": true,
+              "value": "pattern_bracket_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_star_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "pattern_question_source"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_word_structured_part"
+            }
+          ]
         },
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_pattern_bracket_expression"
-          },
-          "named": true,
-          "value": "pattern_bracket_source"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_parameter_pattern_literal"
-          },
-          "named": true,
-          "value": "literal"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "pattern_star_source"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "pattern_question_source"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_word_structured_part"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_parameter_fallback_literal"
+              },
+              "named": true,
+              "value": "literal"
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_parameter_literal"
+                    },
+                    "named": true,
+                    "value": "literal"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_parameter_pattern_bracket_expression"
+                    },
+                    "named": true,
+                    "value": "pattern_bracket_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_star_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "pattern_question_source"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_word_structured_part"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_parameter_bracket_fallback_end"
+            }
+          ]
         }
       ]
     },
-    "_parameter_pattern_literal": {
+    "_parameter_literal": {
       "type": "PREC_RIGHT",
       "value": 0,
       "content": {
@@ -16120,8 +16260,13 @@
           "type": "FIELD",
           "name": "word",
           "content": {
-            "type": "SYMBOL",
-            "name": "word"
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_non_pathname_word"
+            },
+            "named": true,
+            "value": "word"
           }
         },
         {
@@ -19954,6 +20099,14 @@
     },
     {
       "type": "SYMBOL",
+      "name": "_non_pathname_word_begin"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_non_pathname_word_end"
+    },
+    {
+      "type": "SYMBOL",
       "name": "_word_initial_literal_begin"
     },
     {
@@ -20007,14 +20160,6 @@
     {
       "type": "SYMBOL",
       "name": "_here_document_eof"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_parameter_hyphen_begin"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_parameter_question_begin"
     },
     {
       "type": "SYMBOL",
@@ -20431,14 +20576,6 @@
     {
       "type": "SYMBOL",
       "name": "_word_initial_escaped_character_begin_piece"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_parameter_hyphen_begin_piece"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_parameter_question_begin_piece"
     },
     {
       "type": "SYMBOL",

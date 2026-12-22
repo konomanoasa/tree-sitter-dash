@@ -352,6 +352,127 @@ test("static declaration names retain assignment arguments through quotes, optio
   }
 });
 
+test("parameter operators control whether assignment colons separate tilde prefixes", () => {
+  for (const { operator, expected } of [
+    ...["-", ":-", "+", ":+", ":\\\n-", ":\0+"].map((operator) => ({
+      operator,
+      expected: ["~", "~"],
+    })),
+    ...["=", ":=", "?", ":?", "#", "##", "%", "%%", ":\\\n=", ":\0?"].map(
+      (operator) => ({ operator, expected: ["~:~"] }),
+    ),
+  ]) {
+    const expansion = `\${v${operator}~:~}`;
+    for (const { source, prefixes } of [
+      { source: `x=${expansion}\n`, prefixes: expected },
+      { source: `export x=${expansion}\n`, prefixes: expected },
+      { source: `x=~ : ${expansion}\n`, prefixes: ["~", "~:~"] },
+    ]) {
+      const nodes = sourceNodes(
+        parseValidCst(writeSource("operand-tilde", source)),
+        source,
+      );
+      assert.deepEqual(
+        nodes
+          .filter(({ type }) => type === "tilde_expansion")
+          .map(({ text }) => text),
+        prefixes,
+        source,
+      );
+    }
+  }
+});
+
+test("tilde eligibility depends on the complete logical username in each context", () => {
+  for (const [source, ...prefixes] of [
+    [
+      ": ~ro\\\not ~r\0oot ~$/x ~unknown/$u\n",
+      "~ro\\\not",
+      "~r\0oot",
+      "~$",
+      "~unknown",
+    ],
+    [': ~root"" ~ro\\\n"ot" ~\\\n$u ~\0$u ~$\'root\' ~$((1))\n'],
+    [': ~root:$u ~root/"$u"\n', "~root"],
+    ['x=~"$u":~x:~root\\:~:~root/"a"\n', "~x", "~root"],
+    [`export x=~\${u:-~fallback}:~other\n`, "~fallback", "~other"],
+    [`x=\${v:-~"$u":~root} y=\${v:=~root:~"$u"}\n`, "~root"],
+    [": ~$(echo ~x) ~`echo ~y`\n", "~x", "~y"],
+    ['case ~"$v" in ~$u) : >~$f;; esac\n'],
+  ]) {
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("tilde-username", source)),
+      source,
+    );
+    assert.deepEqual(
+      nodes
+        .filter(({ type }) => type === "tilde_expansion")
+        .map(({ text }) => text),
+      prefixes,
+      source,
+    );
+  }
+});
+
+test("only pathname words split bracket expressions at path separators", () => {
+  for (const [source, ...brackets] of [
+    ["for x in [a/b] [x]/[y]; do :; done\n", "[x]", "[y]"],
+    ["x=[a/b] [c/d] <[e/f] [g/h]\n", "[a/b]", "[e/f]"],
+    ["export x=[a/b] [c/d]\n", "[a/b]"],
+    [
+      "case [a/b] in ([c/d]|x[e/f]) : [g/h];; esac\n",
+      "[a/b]",
+      "[c/d]",
+      "[e/f]",
+    ],
+    ["case / in [$(echo [a/b])/]) :;; esac\n", "[$(echo [a/b])/]"],
+    [`echo \${v#[a/b]} \${v%%[c/d]} \${v:-[e/f]}\n`, "[a/b]", "[c/d]", "[e/f]"],
+    ["echo [a-\\\n/b] [x/[[:digit:]]] [a/[b/[c]]]\n", "[[:digit:]]", "[c]"],
+    [
+      `echo [\${v:-/}] ["$(echo /)"] [$((4/2))] [\`echo /\`]\n`,
+      `[\${v:-/}]`,
+      '["$(echo /)"]',
+      "[$((4/2))]",
+      "[`echo /`]",
+    ],
+  ]) {
+    const output = parseValidCst(writeSource("pathname-separators", source));
+    assert.deepEqual(
+      sourceNodes(output, source)
+        .filter(({ type }) => type === "pattern_bracket_source")
+        .map(({ text }) => text),
+      brackets,
+      source,
+    );
+  }
+});
+
+test("quoted separators preserve their source and restart pathname brackets", () => {
+  for (const [separator, nodeType] of [
+    ["\\/", "escaped_character"],
+    ["'/'", "single_quoted"],
+    ['"/"', "double_quoted"],
+    ['"\\/"', "double_quoted"],
+    ['"$x/"', "double_quoted"],
+    ["$'\\057'", "dollar_single_quoted"],
+  ]) {
+    const source = `echo [a${separator}[bc]]\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("quoted-pathname-separator", source)),
+      source,
+    );
+    assert.deepEqual(
+      nodes
+        .filter(
+          ({ type }) => type === nodeType || type === "pattern_bracket_source",
+        )
+        .map(({ text }) => text),
+      [separator, "[bc]"],
+      source,
+    );
+  }
+});
+
 test("bracket contexts distinguish character classes, negation and ordinary punctuation", () => {
   for (const [word, characterClass] of [
     ["[^a]", ""],
@@ -994,6 +1115,43 @@ for (const { name, source, remove, insert, counts } of [
     ],
   },
   {
+    name: "an empty quote after the username makes the whole tilde prefix literal",
+    source: "echo ~root/home\n",
+    remove: "/",
+    insert: '""/',
+    counts: [
+      ["tilde_expansion", 1, 0],
+      ["double_quoted", 0, 1],
+    ],
+  },
+  {
+    name: "a parameter in a username restores the enclosing assignment bracket",
+    source: "x=[a:~user]:~other\n",
+    remove: "user",
+    insert: "$user",
+    counts: [
+      ["tilde_expansion", 2, 1],
+      ["pattern_bracket_source", 0, 1],
+    ],
+  },
+  {
+    name: "a path separator splits a bracket and exposes its wildcard",
+    source: "echo [a*]\n",
+    remove: "a*",
+    insert: "a/*",
+    counts: [
+      ["pattern_bracket_source", 1, 0],
+      ["pattern_star_source", 0, 1],
+    ],
+  },
+  {
+    name: "moving an argument into a redirect preserves its complete set",
+    source: "echo [a/b] [c/d]\n",
+    remove: "echo ",
+    insert: "echo >",
+    counts: [["pattern_bracket_source", 0, 1]],
+  },
+  {
     name: "a closing bracket changes literal source into a pattern",
     source: ": [ab\n",
     remove: "ab",
@@ -1016,6 +1174,30 @@ for (const { name, source, remove, insert, counts } of [
     remove: "/path",
     insert: ":~user",
     counts: [["tilde_expansion", 1, 2]],
+  },
+  {
+    name: "the outer operator controls nested assignment colons",
+    source: `export x=\${v:-\${w:+~:~}}:~\n`,
+    remove: ":-",
+    insert: ":=",
+    counts: [["tilde_expansion", 3, 2]],
+  },
+  {
+    name: "escaping an operand colon restores a complete bracket expression",
+    source: `x=\${v:-[a:~/]}\n`,
+    remove: "a:",
+    insert: "a\\:",
+    counts: [
+      ["tilde_expansion", 1, 0],
+      ["pattern_bracket_source", 0, 1],
+    ],
+  },
+  {
+    name: "declaration arguments inherit assignment tildes across line continuations",
+    source: `echo x=\${v:-a:\\\n~}\n`,
+    remove: "echo",
+    insert: "export",
+    counts: [["tilde_expansion", 0, 1]],
   },
 ]) {
   test(`${name}: edits and restoration preserve word classification`, () => {

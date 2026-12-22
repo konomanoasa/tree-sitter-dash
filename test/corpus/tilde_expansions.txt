@@ -1,73 +1,52 @@
 ==================
-Parameter tilde users retain shell separators after structured source
+Quoting and expansion disqualify a tilde prefix only before the first slash
+:cst
 ==================
-
-echo ${x:-~'a' b} ${x#~$u;b} ${x:-~$(echo a)
-b}
+echo ~"root" ~$u ~ro\ot ~root/"a"
 
 ---
 
-(program
-  leading: (linebreak
-    (newline_list))
-  commands: (complete_commands
-    command: (complete_command
-      body: (list
-        and_or: (and_or
-          pipeline: (pipeline
-            sequence: (pipe_sequence
-              command: (command
-                body: (simple_command
-                  name: (cmd_name
-                    (word
-                      (literal)))
-                  suffix: (cmd_suffix
-                    word: (word
-                      (parameter_expansion
-                        parameter: (variable_name)
-                        operator: (parameter_value_operator)
-                        word: (parameter_word
-                          (tilde_expansion
-                            user: (tilde_user
-                              (single_quoted
-                                (single_quote_content))
-                              (literal))))))
-                    word: (word
-                      (parameter_expansion
-                        parameter: (variable_name)
-                        operator: (parameter_pattern_operator)
-                        pattern: (parameter_pattern
-                          (tilde_expansion
-                            user: (tilde_user
-                              (parameter_expansion
-                                parameter: (variable_name))
-                              (literal))))))
-                    word: (word
-                      (parameter_expansion
-                        parameter: (variable_name)
-                        operator: (parameter_value_operator)
-                        word: (parameter_word
-                          (tilde_expansion
-                            user: (tilde_user
-                              (command_substitution
-                                body: (command_substitution_body
-                                  (complete_commands
-                                    command: (complete_command
-                                      body: (list
-                                        and_or: (and_or
-                                          pipeline: (pipeline
-                                            sequence: (pipe_sequence
-                                              command: (command
-                                                body: (simple_command
-                                                  name: (cmd_name
-                                                    (word
-                                                      (literal)))
-                                                  suffix: (cmd_suffix
-                                                    word: (word
-                                                      (literal)))))))))))))
-                              (literal)))))))))))))))
-  trailing: (linebreak
-    (newline_list)))
+0:0  - 1:0    program
+0:0  - 0:33     commands: complete_commands
+0:0  - 0:33       command: complete_command
+0:0  - 0:33         body: list
+0:0  - 0:33           and_or: and_or
+0:0  - 0:33             pipeline: pipeline
+0:0  - 0:33               sequence: pipe_sequence
+0:0  - 0:33                 command: command
+0:0  - 0:33                   body: simple_command
+0:0  - 0:4                      name: cmd_name
+0:0  - 0:4                        word
+0:0  - 0:4                          literal `echo`
+0:4  - 0:33                     suffix: cmd_suffix
+0:5  - 0:12                       word: word
+0:5  - 0:6                          literal `~`
+0:6  - 0:12                         double_quoted
+0:6  - 0:7                            "\""
+0:7  - 0:11                           double_quote_text `root`
+0:11 - 0:12                           "\""
+0:13 - 0:16                       word: word
+0:13 - 0:14                         literal `~`
+0:14 - 0:16                         parameter_expansion
+0:14 - 0:15                           "$"
+0:15 - 0:16                           parameter: variable_name `u`
+0:17 - 0:23                       word: word
+0:17 - 0:20                         literal `~ro`
+0:20 - 0:22                         escaped_character `\\o`
+0:22 - 0:23                         literal `t`
+0:24 - 0:33                       word: word
+0:24 - 0:29                         tilde_expansion
+0:24 - 0:25                           "~"
+0:25 - 0:29                           user: tilde_user
+0:25 - 0:29                             literal `root`
+0:29 - 0:30                         literal `/`
+0:30 - 0:33                         double_quoted
+0:30 - 0:31                           "\""
+0:31 - 0:32                           double_quote_text `a`
+0:32 - 0:33                           "\""
+0:33 - 1:0      trailing: linebreak
+0:33 - 1:0        newline_list
+0:33 - 1:0          "\n"
 
 ==================
 Tilde prefixes stop at unquoted delimiters inside bracket source
@@ -171,7 +150,53 @@ A=[a:~/x] B=[[:~user]/x] C=[a:~/x D=[a\:~/x]
     (newline_list)))
 
 ==================
-Single quote space
+Assignment colons resume after a nested parameter assignment
+==================
+
+x=${v:-${w:=a:~}:~} y=${v:}~:~}
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  prefix: (cmd_prefix
+                    assignment: (assignment_word
+                      name: (variable_name)
+                      value: (assignment_value
+                        (parameter_expansion
+                          parameter: (variable_name)
+                          operator: (parameter_value_operator)
+                          word: (parameter_word
+                            (parameter_expansion
+                              parameter: (variable_name)
+                              operator: (parameter_value_operator)
+                              word: (parameter_word
+                                (literal)))
+                            (literal)
+                            (tilde_expansion)))))
+                    assignment: (assignment_word
+                      name: (variable_name)
+                      value: (assignment_value
+                        (parameter_expansion
+                          parameter: (variable_name)
+                          operator: (parameter_value_operator)
+                          word: (parameter_word
+                            (literal)
+                            (tilde_expansion))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Quoted usernames leave spaces in the parameter operand
 :cst
 ==================
 echo ${x:-~'a' b}
@@ -198,21 +223,19 @@ echo ${x:-~'a' b}
 0:7  - 0:8                            parameter: variable_name `x`
 0:8  - 0:10                           operator: parameter_value_operator `:-`
 0:10 - 0:16                           word: parameter_word
-0:10 - 0:16                             tilde_expansion
-0:10 - 0:11                               "~"
-0:11 - 0:16                               user: tilde_user
-0:11 - 0:14                                 single_quoted
-0:11 - 0:12                                   "'"
-0:12 - 0:13                                   single_quote_content `a`
-0:13 - 0:14                                   "'"
-0:14 - 0:16                                 literal ` b`
+0:10 - 0:11                             literal `~`
+0:11 - 0:14                             single_quoted
+0:11 - 0:12                               "'"
+0:12 - 0:13                               single_quote_content `a`
+0:13 - 0:14                               "'"
+0:14 - 0:16                             literal ` b`
 0:16 - 0:17                           "}"
 0:17 - 1:0      trailing: linebreak
 0:17 - 1:0        newline_list
 0:17 - 1:0          "\n"
 
 ==================
-Parameter pattern semicolon
+Expanded usernames leave semicolons in the parameter pattern
 :cst
 ==================
 echo ${x#~$u;b}
@@ -239,20 +262,18 @@ echo ${x#~$u;b}
 0:7  - 0:8                            parameter: variable_name `x`
 0:8  - 0:9                            operator: parameter_pattern_operator `#`
 0:9  - 0:14                           pattern: parameter_pattern
-0:9  - 0:14                             tilde_expansion
-0:9  - 0:10                               "~"
-0:10 - 0:14                               user: tilde_user
-0:10 - 0:12                                 parameter_expansion
-0:10 - 0:11                                   "$"
-0:11 - 0:12                                   parameter: variable_name `u`
-0:12 - 0:14                                 literal `;b`
+0:9  - 0:10                             literal `~`
+0:10 - 0:12                             parameter_expansion
+0:10 - 0:11                               "$"
+0:11 - 0:12                               parameter: variable_name `u`
+0:12 - 0:14                             literal `;b`
 0:14 - 0:15                           "}"
 0:15 - 1:0      trailing: linebreak
 0:15 - 1:0        newline_list
 0:15 - 1:0          "\n"
 
 ==================
-Command substitution newline
+Substituted usernames leave newlines in the parameter operand
 :cst
 ==================
 echo ${x:-~$(echo a)
@@ -280,38 +301,36 @@ b}
 0:7  - 0:8                            parameter: variable_name `x`
 0:8  - 0:10                           operator: parameter_value_operator `:-`
 0:10 - 1:1                            word: parameter_word
-0:10 - 1:1                              tilde_expansion
-0:10 - 0:11                               "~"
-0:11 - 1:1                                user: tilde_user
-0:11 - 0:20                                 command_substitution
-0:11 - 0:12                                   "$"
-0:12 - 0:13                                   "("
-0:13 - 0:19                                   body: command_substitution_body
-0:13 - 0:19                                     complete_commands
-0:13 - 0:19                                       command: complete_command
-0:13 - 0:19                                         body: list
-0:13 - 0:19                                           and_or: and_or
-0:13 - 0:19                                             pipeline: pipeline
-0:13 - 0:19                                               sequence: pipe_sequence
-0:13 - 0:19                                                 command: command
-0:13 - 0:19                                                   body: simple_command
-0:13 - 0:17                                                     name: cmd_name
-0:13 - 0:17                                                       word
-0:13 - 0:17                                                         literal `echo`
-0:17 - 0:19                                                     suffix: cmd_suffix
-0:18 - 0:19                                                       word: word
-0:18 - 0:19                                                         literal `a`
-0:19 - 0:20                                   ")"
-0:20 - 1:1                                  literal
-0:20 - 0:21                                   `\n`
-1:20 - 1:1                                    `b`
+0:10 - 0:11                             literal `~`
+0:11 - 0:20                             command_substitution
+0:11 - 0:12                               "$"
+0:12 - 0:13                               "("
+0:13 - 0:19                               body: command_substitution_body
+0:13 - 0:19                                 complete_commands
+0:13 - 0:19                                   command: complete_command
+0:13 - 0:19                                     body: list
+0:13 - 0:19                                       and_or: and_or
+0:13 - 0:19                                         pipeline: pipeline
+0:13 - 0:19                                           sequence: pipe_sequence
+0:13 - 0:19                                             command: command
+0:13 - 0:19                                               body: simple_command
+0:13 - 0:17                                                 name: cmd_name
+0:13 - 0:17                                                   word
+0:13 - 0:17                                                     literal `echo`
+0:17 - 0:19                                                 suffix: cmd_suffix
+0:18 - 0:19                                                   word: word
+0:18 - 0:19                                                     literal `a`
+0:19 - 0:20                               ")"
+0:20 - 1:1                              literal
+0:20 - 0:21                               `\n`
+1:20 - 1:1                                `b`
 1:1  - 1:2                            "}"
 1:2  - 2:0      trailing: linebreak
 1:2  - 2:0        newline_list
 1:2  - 2:0          "\n"
 
 ==================
-Pattern source space
+Unquoted pattern characters and spaces stay in a parameter tilde prefix
 :cst
 ==================
 echo ${x:-~* b}
@@ -349,7 +368,7 @@ echo ${x:-~* b}
 0:15 - 1:0          "\n"
 
 ==================
-Escape tab
+Escaped usernames leave tabs in the parameter operand
 :cst
 ==================
 echo ${x:-~\a	b}
@@ -376,11 +395,9 @@ echo ${x:-~\a	b}
 0:7  - 0:8                            parameter: variable_name `x`
 0:8  - 0:10                           operator: parameter_value_operator `:-`
 0:10 - 0:15                           word: parameter_word
-0:10 - 0:15                             tilde_expansion
-0:10 - 0:11                               "~"
-0:11 - 0:15                               user: tilde_user
-0:11 - 0:13                                 escaped_character `\\a`
-0:13 - 0:15                                 literal `\tb`
+0:10 - 0:11                             literal `~`
+0:11 - 0:13                             escaped_character `\\a`
+0:13 - 0:15                             literal `\tb`
 0:15 - 0:16                           "}"
 0:16 - 1:0      trailing: linebreak
 0:16 - 1:0        newline_list
@@ -631,7 +648,7 @@ Tilde bracket delimiter : ~[a:b]
 0:8 - 1:0         "\n"
 
 ==================
-Tilde bracket delimiter : ~[a\/b]
+An escaped slash prevents both tilde expansion and a pathname bracket
 :cst
 ==================
 : ~[a\/b]
@@ -652,22 +669,15 @@ Tilde bracket delimiter : ~[a\/b]
 0:0 - 0:1                         literal `:`
 0:1 - 0:9                     suffix: cmd_suffix
 0:2 - 0:9                       word: word
-0:2 - 0:9                         tilde_expansion
-0:2 - 0:3                           "~"
-0:3 - 0:9                           user: tilde_user
-0:3 - 0:9                             pattern_bracket_source
-0:3 - 0:4                               "["
-0:4 - 0:8                               members: pattern_bracket_members_source
-0:4 - 0:5                                 member: pattern_bracket_character_source `a`
-0:5 - 0:7                                 member: escaped_character `\\/`
-0:7 - 0:8                                 member: pattern_bracket_character_source `b`
-0:8 - 0:9                               "]"
+0:2 - 0:5                         literal `~[a`
+0:5 - 0:7                         escaped_character `\\/`
+0:7 - 0:9                         literal `b]`
 0:9 - 1:0     trailing: linebreak
 0:9 - 1:0       newline_list
 0:9 - 1:0         "\n"
 
 ==================
-Tilde bracket delimiter x=~[a\:b]
+An escaped colon prevents tilde expansion and preserves the assignment bracket
 :cst
 ==================
 x=~[a\:b]
@@ -688,22 +698,20 @@ x=~[a\:b]
 0:0 - 0:1                         name: variable_name `x`
 0:1 - 0:2                         "="
 0:2 - 0:9                         value: assignment_value
-0:2 - 0:9                           tilde_expansion
-0:2 - 0:3                             "~"
-0:3 - 0:9                             user: tilde_user
-0:3 - 0:9                               pattern_bracket_source
-0:3 - 0:4                                 "["
-0:4 - 0:8                                 members: pattern_bracket_members_source
-0:4 - 0:5                                   member: pattern_bracket_character_source `a`
-0:5 - 0:7                                   member: escaped_character `\\:`
-0:7 - 0:8                                   member: pattern_bracket_character_source `b`
-0:8 - 0:9                                 "]"
+0:2 - 0:3                           literal `~`
+0:3 - 0:9                           pattern_bracket_source
+0:3 - 0:4                             "["
+0:4 - 0:8                             members: pattern_bracket_members_source
+0:4 - 0:5                               member: pattern_bracket_character_source `a`
+0:5 - 0:7                               member: escaped_character `\\:`
+0:7 - 0:8                               member: pattern_bracket_character_source `b`
+0:8 - 0:9                             "]"
 0:9 - 1:0     trailing: linebreak
 0:9 - 1:0       newline_list
 0:9 - 1:0         "\n"
 
 ==================
-Tilde bracket delimiter : ~[a"b/c"]
+A quoted slash prevents both tilde expansion and a pathname bracket
 :cst
 ==================
 : ~[a"b/c"]
@@ -724,24 +732,18 @@ Tilde bracket delimiter : ~[a"b/c"]
 0:0  - 0:1                          literal `:`
 0:1  - 0:11                     suffix: cmd_suffix
 0:2  - 0:11                       word: word
-0:2  - 0:11                         tilde_expansion
-0:2  - 0:3                            "~"
-0:3  - 0:11                           user: tilde_user
-0:3  - 0:11                             pattern_bracket_source
-0:3  - 0:4                                "["
-0:4  - 0:10                               members: pattern_bracket_members_source
-0:4  - 0:5                                  member: pattern_bracket_character_source `a`
-0:5  - 0:10                                 member: double_quoted
-0:5  - 0:6                                    "\""
-0:6  - 0:9                                    double_quote_text `b/c`
-0:9  - 0:10                                   "\""
-0:10 - 0:11                               "]"
+0:2  - 0:5                          literal `~[a`
+0:5  - 0:10                         double_quoted
+0:5  - 0:6                            "\""
+0:6  - 0:9                            double_quote_text `b/c`
+0:9  - 0:10                           "\""
+0:10 - 0:11                         literal `]`
 0:11 - 1:0      trailing: linebreak
 0:11 - 1:0        newline_list
 0:11 - 1:0          "\n"
 
 ==================
-Tilde bracket delimiter x=~[a$(printf b:c)]
+A substitution in a username preserves the assignment bracket and nested colon
 :cst
 ==================
 x=~[a$(printf b:c)]
@@ -762,33 +764,31 @@ x=~[a$(printf b:c)]
 0:0  - 0:1                          name: variable_name `x`
 0:1  - 0:2                          "="
 0:2  - 0:19                         value: assignment_value
-0:2  - 0:19                           tilde_expansion
-0:2  - 0:3                              "~"
-0:3  - 0:19                             user: tilde_user
-0:3  - 0:19                               pattern_bracket_source
-0:3  - 0:4                                  "["
-0:4  - 0:18                                 members: pattern_bracket_members_source
-0:4  - 0:5                                    member: pattern_bracket_character_source `a`
-0:5  - 0:18                                   member: command_substitution
-0:5  - 0:6                                      "$"
-0:6  - 0:7                                      "("
-0:7  - 0:17                                     body: command_substitution_body
-0:7  - 0:17                                       complete_commands
-0:7  - 0:17                                         command: complete_command
-0:7  - 0:17                                           body: list
-0:7  - 0:17                                             and_or: and_or
-0:7  - 0:17                                               pipeline: pipeline
-0:7  - 0:17                                                 sequence: pipe_sequence
-0:7  - 0:17                                                   command: command
-0:7  - 0:17                                                     body: simple_command
-0:7  - 0:13                                                       name: cmd_name
-0:7  - 0:13                                                         word
-0:7  - 0:13                                                           literal `printf`
-0:13 - 0:17                                                       suffix: cmd_suffix
-0:14 - 0:17                                                         word: word
-0:14 - 0:17                                                           literal `b:c`
-0:17 - 0:18                                     ")"
-0:18 - 0:19                                 "]"
+0:2  - 0:3                            literal `~`
+0:3  - 0:19                           pattern_bracket_source
+0:3  - 0:4                              "["
+0:4  - 0:18                             members: pattern_bracket_members_source
+0:4  - 0:5                                member: pattern_bracket_character_source `a`
+0:5  - 0:18                               member: command_substitution
+0:5  - 0:6                                  "$"
+0:6  - 0:7                                  "("
+0:7  - 0:17                                 body: command_substitution_body
+0:7  - 0:17                                   complete_commands
+0:7  - 0:17                                     command: complete_command
+0:7  - 0:17                                       body: list
+0:7  - 0:17                                         and_or: and_or
+0:7  - 0:17                                           pipeline: pipeline
+0:7  - 0:17                                             sequence: pipe_sequence
+0:7  - 0:17                                               command: command
+0:7  - 0:17                                                 body: simple_command
+0:7  - 0:13                                                   name: cmd_name
+0:7  - 0:13                                                     word
+0:7  - 0:13                                                       literal `printf`
+0:13 - 0:17                                                   suffix: cmd_suffix
+0:14 - 0:17                                                     word: word
+0:14 - 0:17                                                       literal `b:c`
+0:17 - 0:18                                 ")"
+0:18 - 0:19                             "]"
 0:19 - 1:0      trailing: linebreak
 0:19 - 1:0        newline_list
 0:19 - 1:0          "\n"

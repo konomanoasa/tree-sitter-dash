@@ -324,13 +324,6 @@
       (pattern_question_source) @character.special
     ]))
 
-(filename
-  word: (word
-    [
-      (pattern_star_source) @character.special
-      (pattern_question_source) @character.special
-    ]))
-
 (pattern_list
   (word
     (pattern_bracket_source
@@ -466,33 +459,6 @@
       ])))
 
 (wordlist
-  word: (word
-    (pattern_bracket_source
-      [
-        "[" @punctuation.bracket
-        "]" @punctuation.bracket
-        (pattern_bracket_negation_source) @operator
-        (pattern_bracket_members_source
-          [
-            (pattern_bracket_character_source) @character
-            (pattern_bracket_hyphen_source) @character
-            (pattern_bracket_range_source
-              [
-                (pattern_bracket_character_source) @character
-                (pattern_bracket_hyphen_source) @character
-                (pattern_bracket_range_operator_source) @operator
-              ])
-            (pattern_character_class_source
-              [
-                "[" @punctuation.bracket
-                ":" @punctuation.delimiter
-                "]" @punctuation.bracket
-                (pattern_character_class_content_source) @character.special
-              ])
-          ])
-      ])))
-
-(filename
   word: (word
     (pattern_bracket_source
       [

@@ -13,7 +13,7 @@
 #define TREE_SITTER_SERIALIZATION_BUFFER_SIZE 1024
 #endif
 
-#define SCANNER_SERIALIZATION_VERSION 42
+#define SCANNER_SERIALIZATION_VERSION 44
 #define SCANNER_STATE_CAPACITY (TREE_SITTER_SERIALIZATION_BUFFER_SIZE - 1)
 #define COUNT_OF(array) (sizeof(array) / sizeof((array)[0]))
 #define RESERVED_WORD_CAPACITY 6
@@ -187,6 +187,7 @@ struct SourceContext {
   enum BackquoteToken backquote_token;
   enum HereDocumentWord here_word;
   bool local_disabled;
+  bool outer_assignment;
   bool lone_word;
   bool suspends_body;
 };
@@ -204,7 +205,6 @@ struct LexicalEmission {
   uint16_t bracket_chains;
   bool active;
   bool removed_newline;
-  bool ends_assignment_colon;
   bool tracks_brackets;
 };
 
@@ -221,7 +221,8 @@ struct Scanner {
   struct SourceContext *contexts;
   size_t context_count;
   struct LexicalEmission emission;
-  bool assignment_tilde_allowed;
+  bool assignment;
+  bool tilde_allowed;
   bool here_document_end_line_consumed;
 };
 
@@ -263,6 +264,12 @@ static bool is_backquote_context(enum Token opener) {
 
 static bool is_substitution_context(enum Token opener) {
   return opener == COMMAND_OPEN || is_backquote_context(opener);
+}
+
+static bool is_tilde_context(enum Token opener) {
+  return opener == WORD_TILDE_START ||
+    opener == ASSIGNMENT_TILDE_START ||
+    opener == PARAMETER_TILDE_START;
 }
 
 static size_t pending_backquote_context(const struct Scanner *scanner) {
@@ -866,15 +873,27 @@ static bool accept_character(TSLexer *lexer, enum Token symbol) {
   return emit_symbol(lexer, symbol);
 }
 
-/* Whether the run was one line continuation. */
-static bool skip_escape_run(TSLexer *lexer) {
+static bool
+quoted_escape_character(int32_t character, bool double_quoted, bool parameter) {
+  return character == '\\' ||
+    character == '$' ||
+    character == '`' ||
+    (double_quoted && character == '"') ||
+    (parameter && character == '}');
+}
+
+static bool skip_escape_run(TSLexer *lexer, bool double_quoted) {
   size_t count = 0;
   while (lexer->lookahead == '\\') {
     count += 1;
     lexer->advance(lexer, false);
   }
   bool continuation = count == 1 && lexer->lookahead == '\n';
-  if ((count & 1) != 0 && lexer->lookahead != SOURCE_BACKQUOTE_BOUNDARY) {
+  if (
+    (count & 1) != 0 &&
+    lexer->lookahead != SOURCE_BACKQUOTE_BOUNDARY &&
+    (!double_quoted || quoted_escape_character(lexer->lookahead, true, false))
+  ) {
     lexer->advance(lexer, false);
   }
   return continuation;
@@ -976,16 +995,13 @@ struct NestedArithmetic {
   bool complete;
 };
 
-enum PatternMode {
-  PATTERN_WORD,
-  PATTERN_ASSIGNMENT,
-  PATTERN_PARAMETER,
-  PATTERN_WORD_TILDE,
-  PATTERN_ASSIGNMENT_TILDE,
-  PATTERN_PARAMETER_TILDE,
+struct PatternMode {
+  bool parameter;
+  bool assignment;
+  bool tilde;
+  bool pathname;
 };
 
-// Tree-sitter reserves -1 for undecodable bytes.
 #define LOOKAHEAD_END INT32_MIN
 
 struct LookaheadCharacter {
@@ -1518,7 +1534,8 @@ skip_nested_arithmetic(const struct Scanner *scanner, TSLexer *lexer) {
 static enum ArithmeticValidation skip_embedded_construct(
   const struct Scanner *scanner,
   TSLexer *lexer,
-  char initial_closer
+  char initial_closer,
+  bool pathname
 );
 typedef bool (*AppendWordBytes)(struct ByteBuffer *, const uint8_t *, size_t);
 
@@ -1529,31 +1546,46 @@ static bool scan_single_quoted_segment(
   AppendWordBytes append
 );
 
-static bool
-skip_bracket_member_expansion(const struct Scanner *scanner, TSLexer *lexer) {
+static bool pathname_member_bytes(
+  struct ByteBuffer *word,
+  const uint8_t *bytes,
+  size_t length
+) {
+  (void)word;
+  return memchr(bytes, '/', length) == NULL;
+}
+
+static bool skip_bracket_member_expansion(
+  const struct Scanner *scanner,
+  TSLexer *lexer,
+  bool pathname
+) {
   int32_t character = lexer->lookahead;
-  if (character == '\'') {
+  if (character == '$') lexer->advance(lexer, false);
+  if (lexer->lookahead == '\'') {
     lexer->advance(lexer, false);
-    return scan_single_quoted_segment(lexer, false, NULL, NULL);
+    struct ByteBuffer word = {0};
+    return scan_single_quoted_segment(
+      lexer,
+      character == '$',
+      pathname ? &word : NULL,
+      pathname_member_bytes
+    );
   }
   if (character == '"' || character == '`') {
     lexer->advance(lexer, false);
-    return skip_embedded_construct(scanner, lexer, (char)character) ==
+    return skip_embedded_construct(scanner, lexer, (char)character, pathname) ==
       ARITHMETIC_VALIDATION_VALID;
   }
   if (character == '$') {
-    lexer->advance(lexer, false);
     int32_t introducer = lexer->lookahead;
-    if (introducer == '\'') {
-      lexer->advance(lexer, false);
-      return scan_single_quoted_segment(lexer, true, NULL, NULL);
-    }
     if (introducer == '(' || introducer == '{') {
       lexer->advance(lexer, false);
       return skip_embedded_construct(
                scanner,
                lexer,
-               introducer == '(' ? ')' : '}'
+               introducer == '(' ? ')' : '}',
+               false
              ) == ARITHMETIC_VALIDATION_VALID;
     }
     skip_parameter_name(lexer, introducer);
@@ -1567,49 +1599,70 @@ enum BracketAtom {
   BRACKET_ATOM_END,
 };
 
-static enum BracketAtom
-skip_bracket_quoted_atom(const struct Scanner *scanner, TSLexer *lexer) {
+static enum BracketAtom skip_bracket_quoted_atom(
+  const struct Scanner *scanner,
+  TSLexer *lexer,
+  bool pathname
+) {
   int32_t character = lexer->lookahead;
+  if (pathname && character == '/') return BRACKET_ATOM_END;
   if (character == '\\') {
     lexer->advance(lexer, false);
-    if (lexer_at_input_end(lexer)) {
+    if (lexer_at_input_end(lexer) || (pathname && lexer->lookahead == '/')) {
       return BRACKET_ATOM_END;
     }
     lexer->advance(lexer, false);
     return BRACKET_ATOM_MEMBER;
   }
   if (is_quote_or_expansion_start(character)) {
-    return skip_bracket_member_expansion(scanner, lexer) ? BRACKET_ATOM_MEMBER
-                                                         : BRACKET_ATOM_END;
+    return skip_bracket_member_expansion(scanner, lexer, pathname)
+      ? BRACKET_ATOM_MEMBER
+      : BRACKET_ATOM_END;
   }
   return BRACKET_ATOM_PLAIN;
 }
 
-static bool pattern_mode_is_parameter(enum PatternMode mode) {
-  return mode == PATTERN_PARAMETER || mode == PATTERN_PARAMETER_TILDE;
+static bool
+pattern_literal_boundary(const TSLexer *lexer, struct PatternMode mode) {
+  return pattern_boundary(lexer, mode.parameter) ||
+    (mode.tilde &&
+      (lexer->lookahead == '/' ||
+        (mode.assignment && lexer->lookahead == ':')));
 }
 
-static bool pattern_mode_is_tilde(enum PatternMode mode) {
-  return mode == PATTERN_WORD_TILDE ||
-    mode == PATTERN_ASSIGNMENT_TILDE ||
-    mode == PATTERN_PARAMETER_TILDE;
+static bool pattern_structured_start(struct LogicalLexer *input) {
+  int32_t character = input->lexer.lookahead;
+  if (character == '\\') {
+    return logical_peek(input) != SOURCE_BACKQUOTE_BOUNDARY;
+  }
+  if (character != '$') {
+    return character == '\'' || character == '"' || character == '`';
+  }
+  int32_t follower = logical_peek(input);
+  return is_dollar_expansion_follower(follower) || follower == '\'';
+}
+
+static bool tilde_prefix_ahead(TSLexer *lexer, struct PatternMode mode) {
+  if (lexer->lookahead != '~') return false;
+  struct LogicalLexer *input = lookahead_input(lexer);
+  if (input == NULL) return false;
+  struct LogicalPosition start = logical_position(input);
+  mode.tilde = true;
+  bool complete;
+  do {
+    input->lexer.advance(&input->lexer, false);
+    complete = pattern_literal_boundary(&input->lexer, mode);
+  } while (!complete && !pattern_structured_start(input));
+  logical_restore_position(input, &start);
+  return complete;
 }
 
 static bool assignment_tilde_follows(
-  const TSLexer *lexer,
-  enum PatternMode mode,
-  int32_t previous
+  TSLexer *lexer,
+  struct PatternMode mode,
+  int32_t character
 ) {
-  return mode == PATTERN_ASSIGNMENT &&
-    previous == ':' &&
-    lexer->lookahead == '~';
-}
-
-static bool
-is_bracket_literal_boundary(const TSLexer *lexer, enum PatternMode mode) {
-  return pattern_boundary(lexer, pattern_mode_is_parameter(mode)) ||
-    (mode == PATTERN_ASSIGNMENT_TILDE && lexer->lookahead == ':') ||
-    (pattern_mode_is_tilde(mode) && lexer->lookahead == '/');
+  return mode.assignment && character == ':' && tilde_prefix_ahead(lexer, mode);
 }
 
 enum BracketInput {
@@ -1704,8 +1757,12 @@ static uint16_t bracket_chains_after(uint16_t chains, enum BracketInput input) {
   return next;
 }
 
-static uint16_t
-bracket_chains_after_literal(uint16_t chains, int32_t character) {
+static uint16_t bracket_chains_after_literal(
+  uint16_t chains,
+  int32_t character,
+  bool pathname
+) {
+  if (pathname && character == '/') return 0;
   chains = bracket_chains_after(chains, bracket_input(character));
   return character == '[' ? chains | (1u << BRACKET_PHASE_NEGATION) : chains;
 }
@@ -1787,7 +1844,7 @@ scan_pattern_class_name(const struct Scanner *scanner, TSLexer *lexer) {
           ))
         return false;
     } else if (c == '`' || is_dollar_expansion_follower(next)) {
-      if (!skip_bracket_member_expansion(scanner, lexer)) return false;
+      if (!skip_bracket_member_expansion(scanner, lexer, false)) return false;
       dynamic = true;
     } else {
       if (!is_lowercase_letter(c) || !append_byte(&name, (uint8_t)c))
@@ -1821,7 +1878,7 @@ static bool pattern_class_ahead(const struct Scanner *scanner, TSLexer *lexer) {
 static bool scan_pattern_bracket(
   const struct Scanner *scanner,
   TSLexer *lexer,
-  enum PatternMode mode,
+  struct PatternMode mode,
   uint16_t *chains,
   bool *complete
 ) {
@@ -1833,9 +1890,10 @@ static bool scan_pattern_bracket(
   size_t opener_end = lookahead->position;
   unsigned phase = BRACKET_PHASE_NEGATION;
   *chains = bracket_chains_after(*chains, BRACKET_INPUT_OPEN);
-  while (!is_bracket_literal_boundary(lexer, mode)) {
+  while (!pattern_literal_boundary(lexer, mode)) {
     int32_t character = lexer->lookahead;
-    enum BracketAtom atom = skip_bracket_quoted_atom(scanner, lexer);
+    enum BracketAtom atom =
+      skip_bracket_quoted_atom(scanner, lexer, mode.pathname);
     if (atom == BRACKET_ATOM_END) {
       break;
     }
@@ -4379,6 +4437,7 @@ struct EmbeddedSkip {
   struct HereDocument *pending;
   size_t pending_count;
   bool started;
+  bool stop_at_slash;
 };
 
 static void clear_embedded_skip(struct EmbeddedSkip *skip) {
@@ -4456,7 +4515,6 @@ lookahead_retained_token(const struct Scanner *scanner, TSLexer *lexer) {
   struct LookaheadLexer *lookahead = (struct LookaheadLexer *)lexer;
   if (lookahead->failed) return BACKQUOTE_TOKEN_NONE;
   size_t cut = lookahead_raw_cut(lookahead);
-  /* Class probes can revisit a substitution. */
   if (cut > lookahead->first_substitution_cut) return BACKQUOTE_TOKEN_NONE;
   lookahead->first_substitution_cut = cut;
   return scanner->contexts[pending].backquote_token;
@@ -4678,7 +4736,6 @@ static enum ArithmeticValidation embedded_here_document_step(
     if (!document->quoted && is_one_of(character, "$`\\")) break;
     frame->at_line_start = character == '\n';
     if (frame->at_line_start) {
-      /* Checkpoint so partial delimiters never replay earlier lines. */
       size_t end = input->base + (size_t)input->character.origin.end;
       return lookahead_set_stages_at(
                lexer,
@@ -4717,12 +4774,6 @@ static enum ArithmeticValidation embedded_here_document_step(
     lexer->advance(lexer, false);
   }
   return ARITHMETIC_VALIDATION_VALID;
-}
-
-static void embedded_escape(struct EmbeddedWalk *walk, bool in_command) {
-  if (!skip_escape_run(walk->lexer)) {
-    embedded_note_word(walk->skip, in_command);
-  }
 }
 
 static void
@@ -4884,12 +4935,16 @@ static void embedded_step(
     (frame->double_quoted_parameter &&
       frame->parameter_quote != PARAMETER_QUOTE_PATTERN);
 
-  if (character == SOURCE_BACKQUOTE_BOUNDARY) {
+  if (
+    character == SOURCE_BACKQUOTE_BOUNDARY ||
+    (skip->stop_at_slash && skip->frame_count == 1 && character == '/')
+  ) {
     walk->result = ARITHMETIC_VALIDATION_INCOMPLETE;
     return;
   }
   if (character == '\\') {
-    embedded_escape(walk, in_command);
+    if (!skip_escape_run(lexer, frame->closer == '"'))
+      embedded_note_word(skip, in_command);
     return;
   }
   if (character == frame->closer && (character == '"' || character == '}')) {
@@ -5077,13 +5132,16 @@ static enum ArithmeticValidation resume_embedded_construct(
 static enum ArithmeticValidation skip_embedded_construct(
   const struct Scanner *scanner,
   TSLexer *lexer,
-  char initial_closer
+  char initial_closer,
+  bool pathname
 ) {
   if (initial_closer == '`') return skip_backquote_body(scanner, lexer, false);
   if (initial_closer == ')' && lexer->lookahead == '(') {
     return skip_nested_arithmetic(scanner, lexer);
   }
-  struct EmbeddedSkip skip = {0};
+  struct EmbeddedSkip skip = {
+    .stop_at_slash = pathname && initial_closer == '"'
+  };
   enum ArithmeticValidation result =
     resume_embedded_construct(scanner, lexer, initial_closer, false, &skip);
   clear_embedded_skip(&skip);
@@ -5611,8 +5669,9 @@ static bool scan_here_document_sequence_end(
 enum ScannerFlag {
   SCANNER_FLAG_SEQUENCE_END_PENDING = 1,
   SCANNER_FLAG_AT_LINE_START = 2,
-  SCANNER_FLAG_ASSIGNMENT_TILDE = 4,
-  SCANNER_FLAG_MASK = 7,
+  SCANNER_FLAG_TILDE_ALLOWED = 4,
+  SCANNER_FLAG_ASSIGNMENT = 8,
+  SCANNER_FLAG_MASK = 15,
 };
 
 enum DocumentFlag {
@@ -5627,17 +5686,17 @@ enum ContextFlag {
   CONTEXT_FLAG_LOCAL_DISABLED = 1,
   CONTEXT_FLAG_LONE_WORD = 2,
   CONTEXT_FLAG_SUSPENDS_BODY = 4,
-  CONTEXT_FLAG_MASK = 7,
+  CONTEXT_FLAG_OUTER_ASSIGNMENT = 8,
+  CONTEXT_FLAG_MASK = 15,
 };
 
 enum EmissionFlag {
   EMISSION_FLAG_ACTIVE = 1,
   EMISSION_FLAG_REMOVED_NEWLINE = 2,
-  EMISSION_FLAG_ASSIGNMENT_COLON = 4,
-  EMISSION_FLAG_END_LINE_CONSUMED = 8,
-  EMISSION_FLAG_TRACKS_BRACKETS = 16,
-  EMISSION_FLAG_QUOTED_RUNS = 32,
-  EMISSION_FLAG_MASK = 63,
+  EMISSION_FLAG_END_LINE_CONSUMED = 4,
+  EMISSION_FLAG_TRACKS_BRACKETS = 8,
+  EMISSION_FLAG_QUOTED_RUNS = 16,
+  EMISSION_FLAG_MASK = 31,
 };
 
 struct StateWriter {
@@ -5797,6 +5856,7 @@ static bool serialize_source_contexts(
       !write_state_byte(
         writer,
         (context->local_disabled ? CONTEXT_FLAG_LOCAL_DISABLED : 0) |
+          (context->outer_assignment ? CONTEXT_FLAG_OUTER_ASSIGNMENT : 0) |
           (context->lone_word ? CONTEXT_FLAG_LONE_WORD : 0) |
           (context->suspends_body ? CONTEXT_FLAG_SUSPENDS_BODY : 0)
       )
@@ -5813,7 +5873,6 @@ serialize_emission(const struct Scanner *scanner, struct StateWriter *writer) {
   const struct LexicalEmission *emission = &scanner->emission;
   uint8_t flags = (emission->active ? EMISSION_FLAG_ACTIVE : 0) |
     (emission->removed_newline ? EMISSION_FLAG_REMOVED_NEWLINE : 0) |
-    (emission->ends_assignment_colon ? EMISSION_FLAG_ASSIGNMENT_COLON : 0) |
     (scanner->here_document_end_line_consumed ? EMISSION_FLAG_END_LINE_CONSUMED
                                               : 0) |
     (emission->tracks_brackets ? EMISSION_FLAG_TRACKS_BRACKETS : 0) |
@@ -5846,7 +5905,8 @@ static bool serialize_scanner_state(
   uint8_t flags =
     (scanner->sequence_end_pending ? SCANNER_FLAG_SEQUENCE_END_PENDING : 0) |
     (scanner->active_frame.at_line_start ? SCANNER_FLAG_AT_LINE_START : 0) |
-    (scanner->assignment_tilde_allowed ? SCANNER_FLAG_ASSIGNMENT_TILDE : 0);
+    (scanner->tilde_allowed ? SCANNER_FLAG_TILDE_ALLOWED : 0) |
+    (scanner->assignment ? SCANNER_FLAG_ASSIGNMENT : 0);
   return write_state_byte(writer, flags) &&
     write_state_size(writer, scanner->backquote_depth) &&
     write_state_size(writer, scanner->substitution_depth) &&
@@ -6095,7 +6155,7 @@ static bool deserialize_source_contexts(
     size_t substitution_depth = 0;
     uint8_t here_word = HERE_WORD_START;
     uint8_t backquote_token = BACKQUOTE_TOKEN_NONE;
-    uint8_t disabled;
+    uint8_t flags;
     if (
       !read_size(state, &symbol) ||
       symbol >= TOKEN_COUNT ||
@@ -6115,11 +6175,11 @@ static bool deserialize_source_contexts(
       (is_backquote_context((enum Token)symbol) &&
         (!read_byte(state, &backquote_token) ||
           backquote_token > BACKQUOTE_TOKEN_ASSIGNMENT)) ||
-      !read_byte(state, &disabled) ||
-      disabled > CONTEXT_FLAG_MASK ||
-      ((disabled & CONTEXT_FLAG_LONE_WORD) != 0 &&
+      !read_byte(state, &flags) ||
+      flags > CONTEXT_FLAG_MASK ||
+      ((flags & CONTEXT_FLAG_LONE_WORD) != 0 &&
         !is_backquote_context((enum Token)symbol)) ||
-      ((disabled & CONTEXT_FLAG_SUSPENDS_BODY) != 0 &&
+      ((flags & CONTEXT_FLAG_SUSPENDS_BODY) != 0 &&
         !is_substitution_context((enum Token)symbol))
     ) {
       return false;
@@ -6130,9 +6190,10 @@ static bool deserialize_source_contexts(
       .count = repeat,
       .substitution_depth = substitution_depth,
       .bracket_chains = (uint16_t)chains,
-      .local_disabled = (disabled & CONTEXT_FLAG_LOCAL_DISABLED) != 0,
-      .lone_word = (disabled & CONTEXT_FLAG_LONE_WORD) != 0,
-      .suspends_body = (disabled & CONTEXT_FLAG_SUSPENDS_BODY) != 0,
+      .local_disabled = (flags & CONTEXT_FLAG_LOCAL_DISABLED) != 0,
+      .outer_assignment = (flags & CONTEXT_FLAG_OUTER_ASSIGNMENT) != 0,
+      .lone_word = (flags & CONTEXT_FLAG_LONE_WORD) != 0,
+      .suspends_body = (flags & CONTEXT_FLAG_SUSPENDS_BODY) != 0,
       .backquote_token = (enum BackquoteToken)backquote_token,
       .here_word = (enum HereDocumentWord)here_word,
     };
@@ -6152,8 +6213,6 @@ static bool deserialize_emission(
   scanner->emission.active = (flags & EMISSION_FLAG_ACTIVE) != 0;
   scanner->emission.removed_newline =
     (flags & EMISSION_FLAG_REMOVED_NEWLINE) != 0;
-  scanner->emission.ends_assignment_colon =
-    (flags & EMISSION_FLAG_ASSIGNMENT_COLON) != 0;
   scanner->here_document_end_line_consumed =
     (flags & EMISSION_FLAG_END_LINE_CONSUMED) != 0;
   scanner->emission.tracks_brackets =
@@ -6251,8 +6310,8 @@ static bool deserialize_scanner_state(
     (flags & SCANNER_FLAG_SEQUENCE_END_PENDING) != 0;
   scanner->active_frame.at_line_start =
     (flags & SCANNER_FLAG_AT_LINE_START) != 0;
-  scanner->assignment_tilde_allowed =
-    (flags & SCANNER_FLAG_ASSIGNMENT_TILDE) != 0;
+  scanner->tilde_allowed = (flags & SCANNER_FLAG_TILDE_ALLOWED) != 0;
+  scanner->assignment = (flags & SCANNER_FLAG_ASSIGNMENT) != 0;
   return true;
 }
 
@@ -6982,6 +7041,7 @@ static bool source_context_push(struct Scanner *scanner, enum Token opener) {
     previous != NULL &&
     previous->opener == opener &&
     previous->stage_count == count &&
+    previous->outer_assignment == scanner->assignment &&
     previous->local_disabled == local->disabled
   ) {
     previous->count += 1;
@@ -7004,7 +7064,15 @@ static bool source_context_push(struct Scanner *scanner, enum Token opener) {
       .substitution_depth =
         is_here_document_context(opener) ? scanner->substitution_depth : 0,
       .local_disabled = local->disabled,
+      .outer_assignment = scanner->assignment,
     };
+  }
+  if (
+    opener != PARAMETER_OPEN &&
+    !is_tilde_context(opener) &&
+    !is_bracket_fallback_context(opener)
+  ) {
+    scanner->assignment = false;
   }
   if (is_backquote_context(opener)) {
     struct SourceStage *stages = grow_source_stages(scanner);
@@ -7059,6 +7127,7 @@ static bool source_context_pop(struct Scanner *scanner) {
     scanner->context_count -= 1;
   }
   scanner->source.stage_count = context.stage_count;
+  scanner->assignment = context.outer_assignment;
   scanner->source.stages[context.stage_count - 1].disabled =
     context.local_disabled;
   if (removed && context.suspends_body) {
@@ -7139,7 +7208,6 @@ static bool source_context_commit(struct Scanner *scanner, enum Token symbol) {
       return source_context_pop(scanner);
     case COMMENT_BOUNDARY:
     case TRAILING_COMMENT_BOUNDARY:
-      // Recovery can discard a boundary but retain its context.
       return top_context_opener(scanner) == COMMENT_START ||
         source_context_push(scanner, COMMENT_START);
     case BACKQUOTE_END: {
@@ -7184,8 +7252,11 @@ static bool source_context_commit(struct Scanner *scanner, enum Token symbol) {
   }
 }
 
-static uint16_t
-bracket_chains_after_token(const struct LogicalLexer *input, uint16_t chains) {
+static uint16_t bracket_chains_after_token(
+  const struct LogicalLexer *input,
+  uint16_t chains,
+  bool pathname
+) {
   for (size_t index = 0; index < input->cursor.logical_count; index += 1) {
     const struct SourceCharacter *character = &input->cursor.logical[index];
     if (character->origin.end <= 0) {
@@ -7194,7 +7265,7 @@ bracket_chains_after_token(const struct LogicalLexer *input, uint16_t chains) {
     if ((size_t)character->origin.end + input->base > input->mark) {
       break;
     }
-    chains = bracket_chains_after_literal(chains, character->value);
+    chains = bracket_chains_after_literal(chains, character->value, pathname);
   }
   return chains;
 }
@@ -7208,6 +7279,52 @@ static size_t dollar_escape_prefix(const struct LogicalLexer *input) {
     return 0;
   const size_t end = input->base + (size_t)chars[octal ? 0 : 1].origin.end;
   return end < input->mark ? end : 0;
+}
+
+static int32_t last_marked_character(const struct LogicalLexer *input) {
+  for (size_t index = input->cursor.logical_count; index > 0; index -= 1) {
+    const struct SourceCharacter *character = &input->cursor.logical[index - 1];
+    if (
+      character->origin.end > 0 &&
+      (size_t)character->origin.end + input->base <= input->mark
+    ) {
+      return character->value;
+    }
+  }
+  return 0;
+}
+
+static void update_tilde_context(
+  struct Scanner *scanner,
+  const struct LogicalLexer *input,
+  enum Token symbol
+) {
+  switch (symbol) {
+    case PUNCT_EQUALS:
+      scanner->assignment = true;
+      scanner->tilde_allowed = true;
+      break;
+    case PARAMETER_VALUE_OPERATOR_BEGIN: {
+      int32_t last = last_marked_character(input);
+      if (last == '=' || last == '?') scanner->assignment = false;
+      scanner->tilde_allowed = last != '}';
+      break;
+    }
+    case PARAMETER_PATTERN_OPERATOR_BEGIN:
+      scanner->assignment = false;
+      scanner->tilde_allowed = true;
+      break;
+    case ASSIGNMENT_LITERAL_BEGIN:
+    case ASSIGNMENT_FALLBACK_LITERAL_BEGIN:
+    case PARAMETER_LITERAL_BEGIN:
+    case PARAMETER_FALLBACK_LITERAL_BEGIN:
+      scanner->tilde_allowed =
+        scanner->assignment && last_marked_character(input) == ':';
+      break;
+    default:
+      scanner->tilde_allowed = false;
+      break;
+  }
 }
 
 static bool begin_lexical_emission(
@@ -7246,20 +7363,7 @@ static bool begin_lexical_emission(
     if (!fragmented || recovering) scanner->emission.symbol = whole;
   }
   symbol = word_initial_source_symbol(symbol);
-  if (
-    symbol == ASSIGNMENT_LITERAL_BEGIN ||
-    symbol == ASSIGNMENT_FALLBACK_LITERAL_BEGIN
-  ) {
-    for (size_t index = 0; index < input->cursor.logical_count; index += 1) {
-      const struct SourceCharacter *character = &input->cursor.logical[index];
-      if (
-        character->origin.end > 0 &&
-        (size_t)character->origin.end + input->base <= input->mark
-      ) {
-        scanner->emission.ends_assignment_colon = character->value == ':';
-      }
-    }
-  }
+  update_tilde_context(scanner, input, symbol);
   if (symbol == COMMENT_START) {
     scanner->source.stages[scanner->source.stage_count - 1].disabled = true;
   }
@@ -7438,13 +7542,6 @@ static struct EmissionStep emit_source_run(
 static bool
 finish_lexical_emission(struct Scanner *scanner, enum Token completed) {
   struct LexicalEmission *emission = &scanner->emission;
-  bool punctuation =
-    LEXICAL_SOURCES[emission->symbol].kind == LEXICAL_SOURCE_PHYSICAL;
-  if (punctuation) {
-    scanner->assignment_tilde_allowed = completed == PUNCT_EQUALS;
-  } else if (completed != SOURCE_BEGIN) {
-    scanner->assignment_tilde_allowed = emission->ends_assignment_colon;
-  }
   if (completed == HERE_DOCUMENT_END_LINE_END) {
     scanner->here_document_end_line_consumed = true;
   }
@@ -7584,8 +7681,12 @@ static const struct LexicalOperator LEXICAL_OPERATORS[] = {
   {":?", PARAMETER_VALUE_OPERATOR_BEGIN},
   {":+", PARAMETER_VALUE_OPERATOR_BEGIN},
   {":}", PARAMETER_VALUE_OPERATOR_BEGIN},
+  {"-", PARAMETER_VALUE_OPERATOR_BEGIN},
   {"=", PARAMETER_VALUE_OPERATOR_BEGIN},
+  {"?", PARAMETER_VALUE_OPERATOR_BEGIN},
   {"+", PARAMETER_VALUE_OPERATOR_BEGIN},
+  {"##", PARAMETER_PATTERN_OPERATOR_BEGIN},
+  {"#", PARAMETER_PATTERN_OPERATOR_BEGIN},
   {"%%", PARAMETER_PATTERN_OPERATOR_BEGIN},
   {"%", PARAMETER_PATTERN_OPERATOR_BEGIN},
   {"+", ARITHMETIC_UNARY_OPERATOR_BEGIN},
@@ -7718,15 +7819,6 @@ static bool lexical_arithmetic_fragment(TSLexer *lexer) {
   return emit_symbol(lexer, ARITHMETIC_SOURCE_FRAGMENT_BEGIN);
 }
 
-static bool
-quoted_escape_character(int32_t character, bool double_quoted, bool parameter) {
-  return character == '\\' ||
-    character == '$' ||
-    character == '`' ||
-    (double_quoted && character == '"') ||
-    (parameter && character == '}');
-}
-
 static bool lexical_escape(TSLexer *lexer, enum Token symbol) {
   if (lexer->lookahead != '\\') {
     return false;
@@ -7827,9 +7919,6 @@ static const struct LexicalPunctuation LEXICAL_PUNCTUATION[] = {
   {'=', PUNCT_EQUALS},
   {']', PUNCT_RIGHT_BRACKET},
   {':', PUNCT_COLON},
-  {'~', WORD_TILDE_START},
-  {'~', ASSIGNMENT_TILDE_START},
-  {'~', PARAMETER_TILDE_START},
   {'\n', LOGICAL_NEWLINE_BEGIN},
   {SOURCE_BACKQUOTE_BOUNDARY, BACKQUOTE_END},
   {'`', DOUBLE_QUOTED_BACKQUOTE_START},
@@ -7905,6 +7994,13 @@ static bool lexical_attempt(struct LogicalLexer *input, bool accepted) {
 
 static bool lexical_classify(struct LogicalLexer *input, const bool *valid) {
   TSLexer *lexer = &input->lexer;
+  if (lexer->lookahead == '#' && valid[PARAMETER_LENGTH_OPERATOR_BEGIN]) {
+    enum Token symbol = parameter_hash_symbol(lexer);
+    logical_rewind(input);
+    return symbol != TOKEN_COUNT &&
+      valid[symbol] &&
+      accept_character(lexer, symbol);
+  }
   if (
     lexical_attempt(input, lexical_operator(lexer, valid)) ||
     lexical_attempt(input, lexical_punctuation(lexer, valid))
@@ -7959,7 +8055,6 @@ static bool lexical_classify(struct LogicalLexer *input, const bool *valid) {
   if (is_horizontal_blank(lexer->lookahead) && valid[LOGICAL_BLANK_BEGIN]) {
     scan_horizontal_blanks(lexer);
     lexer->mark_end(lexer);
-    // Target edits must invalidate this separator.
     scan_separator_target(lexer);
     lexer->result_symbol = LOGICAL_BLANK_BEGIN;
     return true;
@@ -7968,16 +8063,6 @@ static bool lexical_classify(struct LogicalLexer *input, const bool *valid) {
     scan_horizontal_blanks(lexer);
     return emit_symbol(lexer, ARITHMETIC_BLANK_BEGIN);
   }
-  if (lexer->lookahead == '#' && valid[PARAMETER_LENGTH_OPERATOR_BEGIN]) {
-    enum Token symbol = parameter_hash_symbol(lexer);
-    logical_rewind(input);
-    if (symbol == TOKEN_COUNT) {
-      return false;
-    }
-    if (symbol == PARAMETER_LENGTH_OPERATOR_BEGIN) {
-      return accept_character(lexer, PARAMETER_LENGTH_OPERATOR_BEGIN);
-    }
-  }
   static const struct LexicalPunctuation characters[] = {
     {'*', PATTERN_STAR_BEGIN},
     {'?', PATTERN_QUESTION_BEGIN},
@@ -7985,8 +8070,6 @@ static bool lexical_classify(struct LogicalLexer *input, const bool *valid) {
     {'^', PATTERN_NEGATION_BEGIN},
     {']', PATTERN_INITIAL_RIGHT_BRACKET_BEGIN},
     {'#', SPECIAL_PARAMETER_HASH_BEGIN},
-    {'-', PARAMETER_HYPHEN_BEGIN},
-    {'?', PARAMETER_QUESTION_BEGIN},
   };
   for (size_t index = 0; index < COUNT_OF(characters); index += 1) {
     if (
@@ -8025,51 +8108,30 @@ static bool lexical_classify(struct LogicalLexer *input, const bool *valid) {
   return false;
 }
 
-static bool pattern_structured_start(struct LogicalLexer *input) {
-  int32_t character = input->lexer.lookahead;
-  if (character == '\\') {
-    return logical_peek(input) != SOURCE_BACKQUOTE_BOUNDARY;
-  }
-  if (character != '$') {
-    return character == '\'' || character == '"' || character == '`';
-  }
-  int32_t follower = logical_peek(input);
-  return is_dollar_expansion_follower(follower) || follower == '\'';
-}
-
-static bool is_tilde_context(enum Token opener) {
-  return opener == WORD_TILDE_START ||
-    opener == ASSIGNMENT_TILDE_START ||
-    opener == PARAMETER_TILDE_START;
-}
-
-static enum Token pattern_context(const struct Scanner *scanner) {
+static struct PatternMode
+pattern_mode(const struct Scanner *scanner, bool parameter) {
   size_t count =
     scanner->context_count - (in_bracket_fallback(scanner) ? 1 : 0);
-  return count == 0 ? TOKEN_COUNT : scanner->contexts[count - 1].opener;
+  enum Token owner =
+    count > 0 ? scanner->contexts[count - 1].opener : TOKEN_COUNT;
+  return (struct PatternMode){
+    .parameter = parameter,
+    .assignment = scanner->assignment,
+    .tilde = is_tilde_context(owner),
+    .pathname = !parameter &&
+      !scanner->assignment &&
+      (owner == TOKEN_COUNT || is_substitution_context(owner)),
+  };
 }
 
 static bool lexical_pattern_probe(
   const struct Scanner *scanner,
   struct LogicalLexer *input,
-  enum Token literal_symbol,
+  struct PatternMode mode,
   uint16_t *chains,
   bool *complete
 ) {
   struct LogicalPosition position = logical_position(input);
-  bool parameter = literal_symbol == PARAMETER_LITERAL_BEGIN;
-  bool assignment = literal_symbol == ASSIGNMENT_LITERAL_BEGIN;
-  enum PatternMode mode = parameter ? PATTERN_PARAMETER
-    : assignment                    ? PATTERN_ASSIGNMENT
-                                    : PATTERN_WORD;
-  enum Token context = pattern_context(scanner);
-  if (context == ASSIGNMENT_TILDE_START) {
-    mode = PATTERN_ASSIGNMENT_TILDE;
-  } else if (context == WORD_TILDE_START) {
-    mode = PATTERN_WORD_TILDE;
-  } else if (context == PARAMETER_TILDE_START) {
-    mode = PATTERN_PARAMETER_TILDE;
-  }
   struct LookaheadLexer lookahead = {0};
   bool accepted = lookahead_init(&lookahead, &input->lexer) &&
     lookahead_append(&lookahead, 0) &&
@@ -8120,39 +8182,33 @@ static bool lexical_pattern_literal(
   enum Token fallback_symbol = parameter ? PARAMETER_FALLBACK_LITERAL_BEGIN
     : assignment                         ? ASSIGNMENT_FALLBACK_LITERAL_BEGIN
                                          : WORD_FALLBACK_LITERAL_BEGIN;
-  bool tilde = is_tilde_context(pattern_context(scanner));
+  struct PatternMode mode = pattern_mode(scanner, parameter);
   bool consumed = false;
   uint16_t chains = fallback_chains(scanner);
   bool enters_fallback = false;
   while (
-    !pattern_boundary(lexer, parameter) && !pattern_structured_start(input)
+    !pattern_literal_boundary(lexer, mode) && !pattern_structured_start(input)
   ) {
     int32_t character = lexer->lookahead;
-    if (
-      character == '*' ||
-      character == '?' ||
-      (tilde && (character == '/' || (assignment && character == ':')))
-    ) {
+    if (character == '*' || character == '?') {
       break;
     }
     if (character == '[') {
       uint16_t after = chains;
       bool complete;
       if (
-        !lexical_pattern_probe(scanner, input, symbol, &after, &complete) ||
+        !lexical_pattern_probe(scanner, input, mode, &after, &complete) ||
         complete
       ) {
         break;
       }
       enters_fallback = !in_bracket_fallback(scanner) && valid[fallback_symbol];
     }
-    chains = bracket_chains_after_literal(chains, character);
-    bool tilde_prefix =
-      assignment && character == ':' && logical_peek(input) == '~';
+    chains = bracket_chains_after_literal(chains, character, mode.pathname);
     lexer->advance(lexer, false);
     lexer->mark_end(lexer);
     consumed = true;
-    if (tilde_prefix) {
+    if (assignment_tilde_follows(lexer, mode, character)) {
       break;
     }
   }
@@ -8171,15 +8227,10 @@ static bool lexical_pattern_classify(
   }
   enum Token context = top_context_opener(scanner);
   if (is_bracket_fallback_context(context)) {
-    enum Token parent = pattern_context(scanner);
-    bool boundary =
-      pattern_boundary(lexer, context == PARAMETER_FALLBACK_LITERAL_BEGIN) ||
-      (context == ASSIGNMENT_FALLBACK_LITERAL_BEGIN &&
-        lexer->lookahead == '~' &&
-        scanner->assignment_tilde_allowed) ||
-      (is_tilde_context(parent) &&
-        (lexer->lookahead == '/' ||
-          (parent == ASSIGNMENT_TILDE_START && lexer->lookahead == ':')));
+    struct PatternMode mode =
+      pattern_mode(scanner, context == PARAMETER_FALLBACK_LITERAL_BEGIN);
+    bool boundary = pattern_literal_boundary(lexer, mode) ||
+      (mode.assignment && lexer->lookahead == '~' && scanner->tilde_allowed);
     if (boundary) {
       static const enum Token ends[] = {
         WORD_BRACKET_FALLBACK_END,
@@ -8210,13 +8261,11 @@ static bool lexical_pattern_classify(
     lexer->lookahead == '[' &&
     (valid[WORD_PATTERN_BRACKET_OPEN] || valid[PARAMETER_PATTERN_BRACKET_OPEN])
   ) {
-    enum Token literal = valid[PARAMETER_PATTERN_BRACKET_OPEN]
-      ? PARAMETER_LITERAL_BEGIN
-      : valid[ASSIGNMENT_LITERAL_BEGIN] ? ASSIGNMENT_LITERAL_BEGIN
-                                        : LITERAL_BEGIN;
+    struct PatternMode mode =
+      pattern_mode(scanner, valid[PARAMETER_PATTERN_BRACKET_OPEN]);
     uint16_t chains = fallback_chains(scanner);
     bool complete;
-    if (!lexical_pattern_probe(scanner, input, literal, &chains, &complete)) {
+    if (!lexical_pattern_probe(scanner, input, mode, &chains, &complete)) {
       return false;
     }
     if (complete) {
@@ -8243,14 +8292,6 @@ static bool lexical_pattern_classify(
       return false;
     }
     return accept_character(lexer, member);
-  }
-  if (
-    character == '~' &&
-    (valid[WORD_TILDE_START] ||
-      valid[ASSIGNMENT_TILDE_START] ||
-      valid[PARAMETER_TILDE_START])
-  ) {
-    return false;
   }
   static const enum Token literals[] = {
     ASSIGNMENT_LITERAL_BEGIN,
@@ -8288,6 +8329,27 @@ static bool classify_word_start(
   const bool *valid
 );
 
+static bool scan_tilde_start(
+  const struct Scanner *scanner,
+  TSLexer *lexer,
+  const bool *valid
+) {
+  if (lexer->lookahead != '~') return false;
+  enum Token symbol;
+  if (valid[WORD_TILDE_START]) {
+    symbol = WORD_TILDE_START;
+  } else if (scanner->tilde_allowed && valid[ASSIGNMENT_TILDE_START]) {
+    symbol = ASSIGNMENT_TILDE_START;
+  } else if (scanner->tilde_allowed && valid[PARAMETER_TILDE_START]) {
+    symbol = PARAMETER_TILDE_START;
+  } else {
+    return false;
+  }
+  struct PatternMode mode =
+    pattern_mode(scanner, symbol == PARAMETER_TILDE_START);
+  return tilde_prefix_ahead(lexer, mode) && accept_character(lexer, symbol);
+}
+
 static bool scan_tilde_end(
   struct Scanner *scanner,
   struct LogicalLexer *input,
@@ -8299,13 +8361,9 @@ static bool scan_tilde_end(
   }
   enum Token end =
     context == ASSIGNMENT_TILDE_START ? ASSIGNMENT_TILDE_END : WORD_TILDE_END;
-  int32_t character = input->lexer.lookahead;
-  if (
-    !valid[end] ||
-    !(character == '/' ||
-      (context == ASSIGNMENT_TILDE_START && character == ':') ||
-      pattern_boundary(&input->lexer, context == PARAMETER_TILDE_START))
-  ) {
+  struct PatternMode mode =
+    pattern_mode(scanner, context == PARAMETER_TILDE_START);
+  if (!valid[end] || !pattern_literal_boundary(&input->lexer, mode)) {
     return false;
   }
   input->lexer.mark_end(&input->lexer);
@@ -8388,8 +8446,23 @@ static bool classify_logical_source(
   if (scan_tilde_end(scanner, input, valid)) {
     return true;
   }
+  enum Token opener = top_context_opener(scanner);
   if (
-    is_backquote_context(top_context_opener(scanner)) &&
+    opener == NON_PATHNAME_WORD_BEGIN &&
+    valid[NON_PATHNAME_WORD_END] &&
+    is_token_delimiter(&input->lexer)
+  ) {
+    return emit_symbol(&input->lexer, NON_PATHNAME_WORD_END) &&
+      source_context_pop(scanner);
+  }
+  if (
+    (opener == TOKEN_COUNT || is_substitution_context(opener)) &&
+    is_token_delimiter(&input->lexer)
+  ) {
+    scanner->assignment = false;
+  }
+  if (
+    is_backquote_context(opener) &&
     pending_backquote_context(scanner) != SIZE_MAX
   ) {
     if (classify_backquote_remainder(scanner, input, valid)) return true;
@@ -8425,7 +8498,15 @@ static bool classify_logical_source(
   clear_scanner(&control);
   logical_rewind(input);
   if (
-    !(valid[WORD_TILDE_START] && input->lexer.lookahead == '~') &&
+    valid[NON_PATHNAME_WORD_BEGIN] &&
+    !is_token_delimiter(&input->lexer) &&
+    is_word_element_start(&input->lexer)
+  ) {
+    return emit_symbol(&input->lexer, NON_PATHNAME_WORD_BEGIN) &&
+      source_context_push(scanner, NON_PATHNAME_WORD_BEGIN);
+  }
+  if (
+    scan_tilde_start(scanner, &input->lexer, valid) ||
     lexical_attempt(input, classify_word_start(scanner, input, valid))
   ) {
     return true;
@@ -8448,15 +8529,11 @@ static bool classify_logical_source(
     }
     return emit_symbol(&input->lexer, COMMENT_START);
   }
-  bool lexical_valid[TOKEN_COUNT];
-  memcpy(lexical_valid, valid, sizeof(lexical_valid));
-  lexical_valid[ASSIGNMENT_TILDE_START] =
-    valid[ASSIGNMENT_TILDE_START] && scanner->assignment_tilde_allowed;
   return lexical_attempt(
            input,
-           lexical_pattern_classify(scanner, input, lexical_valid)
+           lexical_pattern_classify(scanner, input, valid)
          ) ||
-    lexical_classify(input, lexical_valid) ||
+    lexical_classify(input, valid) ||
     classify_backquote_remainder(scanner, input, valid);
 }
 
@@ -8663,8 +8740,24 @@ static bool classify_recovery_source(
     return true;
   }
   logical_rewind(input);
-  return lexical_attempt(input, lexical_classify(input, valid)) ||
+  return scan_tilde_start(scanner, &input->lexer, valid) ||
+    lexical_attempt(input, lexical_classify(input, valid)) ||
     classify_word_start(scanner, input, valid);
+}
+
+static bool quoted_pathname_member(
+  const struct Scanner *scanner,
+  struct LogicalLexer *input
+) {
+  struct LogicalPosition position = logical_position(input);
+  logical_rewind(input);
+  struct LookaheadLexer lookahead;
+  bool member = lookahead_init(&lookahead, &input->lexer) &&
+    skip_bracket_quoted_atom(scanner, &lookahead.lexer, true) ==
+      BRACKET_ATOM_MEMBER;
+  lookahead_clear(&lookahead);
+  logical_restore_position(input, &position);
+  return member;
 }
 
 static bool track_bracket_fallback(
@@ -8674,8 +8767,12 @@ static bool track_bracket_fallback(
   const bool *valid
 ) {
   struct LexicalEmission *emission = &scanner->emission;
-  if (is_bracket_fallback_context(word_initial_source_symbol(symbol))) {
-    emission->bracket_chains = bracket_chains_after_token(input, 0);
+  enum Token start = word_initial_source_symbol(symbol);
+  if (is_bracket_fallback_context(start)) {
+    struct PatternMode mode =
+      pattern_mode(scanner, start == PARAMETER_FALLBACK_LITERAL_BEGIN);
+    emission->bracket_chains =
+      bracket_chains_after_token(input, 0, mode.pathname);
     emission->tracks_brackets = true;
     return true;
   }
@@ -8690,19 +8787,26 @@ static bool track_bracket_fallback(
   if (!valid[literal]) {
     return true;
   }
+  struct PatternMode mode =
+    pattern_mode(scanner, literal == PARAMETER_LITERAL_BEGIN);
   uint16_t chains = fallback_chains(scanner);
   switch (symbol) {
     case LITERAL_BEGIN:
     case ASSIGNMENT_LITERAL_BEGIN:
     case PARAMETER_LITERAL_BEGIN:
-      chains = bracket_chains_after_token(input, chains);
+      chains = bracket_chains_after_token(input, chains, mode.pathname);
       break;
-    case PATTERN_STAR_BEGIN:
-    case PATTERN_QUESTION_BEGIN:
     case ESCAPED_CHARACTER_BEGIN:
     case SQ_OPEN:
     case DQ_OPEN:
     case DOLLAR_SQ_DOLLAR:
+      chains =
+        chains && mode.pathname && !quoted_pathname_member(scanner, input)
+        ? 0
+        : bracket_chains_after(chains, BRACKET_INPUT_MEMBER);
+      break;
+    case PATTERN_STAR_BEGIN:
+    case PATTERN_QUESTION_BEGIN:
     case DOLLAR_EXPANSION_START:
     case BACKQUOTE_START:
       chains = bracket_chains_after(chains, BRACKET_INPUT_MEMBER);
@@ -8713,7 +8817,7 @@ static bool track_bracket_fallback(
       logical_rewind(input);
       bool complete;
       bool scanned =
-        lexical_pattern_probe(scanner, input, literal, &chains, &complete);
+        lexical_pattern_probe(scanner, input, mode, &chains, &complete);
       logical_restore_position(input, &position);
       if (!scanned || !complete) {
         return false;

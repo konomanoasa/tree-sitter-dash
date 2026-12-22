@@ -3001,38 +3001,10 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
         {
-          "type": "arithmetic_expansion",
-          "named": true
-        },
-        {
-          "type": "backquote_substitution",
-          "named": true
-        },
-        {
-          "type": "command_substitution",
-          "named": true
-        },
-        {
-          "type": "dollar_single_quoted",
-          "named": true
-        },
-        {
-          "type": "double_quoted",
-          "named": true
-        },
-        {
-          "type": "escaped_character",
-          "named": true
-        },
-        {
           "type": "literal",
-          "named": true
-        },
-        {
-          "type": "parameter_expansion",
           "named": true
         },
         {
@@ -3045,10 +3017,6 @@
         },
         {
           "type": "pattern_star_source",
-          "named": true
-        },
-        {
-          "type": "single_quoted",
           "named": true
         }
       ]

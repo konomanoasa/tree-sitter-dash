@@ -68,7 +68,6 @@ const PATTERN_PRECEDENCE = {
 const lexical = ($, begin) =>
   seq(begin, repeat1(sourceToken($, begin, "lexical", "piece")));
 
-// Direct aliases preserve MISSING tokens.
 const wholeSource = ($, begin, lexeme, visible) =>
   choice(
     seq(
@@ -183,20 +182,30 @@ const structuredSourceParts = ($) => [
   $.arithmetic_expansion,
   $.backquote_substitution,
 ];
-const bracketFallback = ($, first, literal, bracket, end) =>
-  seq(
-    alias(first, $.literal),
-    repeat(
-      choice(
-        literal,
-        bracket,
-        $.pattern_star_source,
-        $.pattern_question_source,
-        $._word_structured_part,
-      ),
-    ),
-    end,
+const bracketFallback = ($, first, part, end) =>
+  seq(alias(first, $.literal), repeat(part), end);
+const patternPart = ($, kind, ...structured) =>
+  choice(
+    kind === "word" ? $.literal : alias($[`_${kind}_literal`], $.literal),
+    kind === "parameter"
+      ? alias($._parameter_pattern_bracket_expression, $.pattern_bracket_source)
+      : $.pattern_bracket_source,
+    $.pattern_star_source,
+    $.pattern_question_source,
+    ...structured,
   );
+const wordPart = ($, kind, ...structured) => {
+  const part = patternPart($, kind, ...structured);
+  return choice(
+    part,
+    bracketFallback(
+      $,
+      $[`_${kind}_fallback_literal`],
+      part,
+      $[`_${kind}_bracket_fallback_end`],
+    ),
+  );
+};
 const patternBracketPlainAtoms = ($, character) => [
   character,
   $._pattern_operator_bracket_character,
@@ -585,10 +594,7 @@ const bracedParameterExpansion = ($, word, prefix) => {
 };
 
 const parameterPatternSource = ($) =>
-  choice(
-    seq($._parameter_tilde_source, repeat($._parameter_pattern_part)),
-    repeat1($._parameter_pattern_part),
-  );
+  repeat1(choice($._parameter_tilde_source, $._parameter_pattern_part));
 const conditionalThenHeader = ($, keyword) =>
   seq(
     keyword,
@@ -948,29 +954,14 @@ export default grammar({
 
     _special_parameter_hash_lexeme: ($) =>
       lexical($, $._special_parameter_hash_begin),
-    _parameter_hyphen_lexeme: ($) => lexical($, $._parameter_hyphen_begin),
-    _parameter_question_lexeme: ($) => lexical($, $._parameter_question_begin),
 
     _special_parameter_lexeme: ($) => lexical($, $._special_parameter_begin),
 
     _parameter_value_operator_lexeme: ($) =>
-      choice(
-        lexical($, $._parameter_value_operator_begin),
-        $._parameter_hyphen_lexeme,
-        $._parameter_question_lexeme,
-      ),
+      lexical($, $._parameter_value_operator_begin),
 
     _parameter_pattern_operator_lexeme: ($) =>
-      choice(
-        lexical($, $._parameter_pattern_operator_begin),
-        prec.right(
-          1,
-          seq(
-            $._special_parameter_hash_lexeme,
-            optional($._special_parameter_hash_lexeme),
-          ),
-        ),
-      ),
+      lexical($, $._parameter_pattern_operator_begin),
 
     _arithmetic_question_operator_lexeme: ($) =>
       lexical($, $._arithmetic_question_operator_begin),
@@ -1260,7 +1251,7 @@ export default grammar({
           seq($._case_keyword_source, $._word_separator),
           seq($._retained_case, optional($._horizontal_layout)),
         ),
-        field("word", $.word),
+        field("word", alias($._non_pathname_word, $.word)),
       ),
 
     _case_clause_header: ($) =>
@@ -1331,14 +1322,14 @@ export default grammar({
               optional($._horizontal_layout),
             ),
           ),
-          field("alternative", $.word),
+          field("alternative", alias($._non_pathname_word, $.word)),
           repeat(
             seq(
               $._pattern_continuation,
               optional($._horizontal_layout),
               physical($, $._punct_pipe, "|"),
               optional($._horizontal_layout),
-              field("alternative", $.word),
+              field("alternative", alias($._non_pathname_word, $.word)),
             ),
           ),
         ),
@@ -1417,7 +1408,7 @@ export default grammar({
 
     io_file: ($) => seq($._io_file_prefix, field("filename", $.filename)),
 
-    filename: ($) => field("word", $.word),
+    filename: ($) => field("word", alias($._non_pathname_word, $.word)),
 
     lessand: ($) => lexical($, $._lessand_begin),
     greatand: ($) => lexical($, $._greatand_begin),
@@ -1544,19 +1535,15 @@ export default grammar({
       ),
 
     _assignment_word_part: ($) =>
-      choice(
-        $._assignment_bracket_fallback,
-        $.pattern_bracket_source,
-        alias($._assignment_literal, $.literal),
-        $.pattern_star_source,
-        $.pattern_question_source,
-        $._word_structured_part,
-      ),
+      wordPart($, "assignment", $._word_structured_part),
 
     _assignment_literal: ($) =>
       prec.right(lexical($, $._assignment_literal_begin)),
 
     word: ($) => $._source_word,
+
+    _non_pathname_word: ($) =>
+      seq($._non_pathname_word_begin, $._source_word, $._non_pathname_word_end),
 
     _source_word: ($) =>
       choice(
@@ -1582,18 +1569,10 @@ export default grammar({
         $._word_tilde_end,
       ),
 
-    tilde_user: ($) => repeat1($._word_part),
-    _assignment_tilde_user: ($) => repeat1($._assignment_word_part),
-    _parameter_tilde_user: ($) => repeat1($._parameter_pattern_part),
-    _word_part: ($) =>
-      choice(
-        $._word_bracket_fallback,
-        $.pattern_bracket_source,
-        $.literal,
-        $.pattern_star_source,
-        $.pattern_question_source,
-        $._word_structured_part,
-      ),
+    tilde_user: ($) => repeat1(wordPart($, "word")),
+    _assignment_tilde_user: ($) => repeat1(wordPart($, "assignment")),
+    _parameter_tilde_user: ($) => repeat1(wordPart($, "parameter")),
+    _word_part: ($) => wordPart($, "word", $._word_structured_part),
 
     _word_structured_part: ($) => choice(...structuredSourceParts($)),
 
@@ -1640,8 +1619,7 @@ export default grammar({
       bracketFallback(
         $,
         $._word_initial_fallback_literal,
-        $.literal,
-        $.pattern_bracket_source,
+        patternPart($, "word", $._word_structured_part),
         $._word_bracket_fallback_end,
       ),
     _word_initial_single_quoted: ($) =>
@@ -1710,37 +1688,10 @@ export default grammar({
 
     ...physicalRules(),
     _word_fallback_literal: ($) => lexical($, $._word_fallback_literal_begin),
-    _word_bracket_fallback: ($) =>
-      bracketFallback(
-        $,
-        $._word_fallback_literal,
-        $.literal,
-        $.pattern_bracket_source,
-        $._word_bracket_fallback_end,
-      ),
     _assignment_fallback_literal: ($) =>
       lexical($, $._assignment_fallback_literal_begin),
-    _assignment_bracket_fallback: ($) =>
-      bracketFallback(
-        $,
-        $._assignment_fallback_literal,
-        alias($._assignment_literal, $.literal),
-        $.pattern_bracket_source,
-        $._assignment_bracket_fallback_end,
-      ),
     _parameter_fallback_literal: ($) =>
       lexical($, $._parameter_fallback_literal_begin),
-    _parameter_bracket_fallback: ($) =>
-      bracketFallback(
-        $,
-        $._parameter_fallback_literal,
-        alias($._parameter_pattern_literal, $.literal),
-        alias(
-          $._parameter_pattern_bracket_expression,
-          $.pattern_bracket_source,
-        ),
-        $._parameter_bracket_fallback_end,
-      ),
 
     pattern_star_source: ($) => lexical($, $._pattern_star_begin),
     pattern_question_source: ($) => lexical($, $._pattern_question_begin),
@@ -1937,11 +1888,7 @@ export default grammar({
     _special_parameter_hash: ($) =>
       alias($._special_parameter_hash_lexeme, $.special_parameter),
     _special_parameter_except_hash: ($) =>
-      choice(
-        alias($._special_parameter_lexeme, $.special_parameter),
-        alias($._parameter_hyphen_lexeme, $.special_parameter),
-        alias($._parameter_question_lexeme, $.special_parameter),
-      ),
+      alias($._special_parameter_lexeme, $.special_parameter),
     _unbraced_positional_parameter: ($) =>
       lexical($, $._unbraced_positional_parameter_begin),
     positional_parameter: ($) =>
@@ -1979,18 +1926,8 @@ export default grammar({
     _parameter_tilde_source: ($) =>
       alias($._parameter_tilde_expansion, $.tilde_expansion),
     _parameter_pattern_part: ($) =>
-      choice(
-        $._parameter_bracket_fallback,
-        alias(
-          $._parameter_pattern_bracket_expression,
-          $.pattern_bracket_source,
-        ),
-        alias($._parameter_pattern_literal, $.literal),
-        $.pattern_star_source,
-        $.pattern_question_source,
-        $._word_structured_part,
-      ),
-    _parameter_pattern_literal: ($) =>
+      wordPart($, "parameter", $._word_structured_part),
+    _parameter_literal: ($) =>
       prec.right(lexical($, $._parameter_literal_begin)),
 
     _double_quoted_parameter_text: ($) =>
@@ -2050,7 +1987,7 @@ export default grammar({
       ),
     _backquote_word_remainder: ($) =>
       seq(
-        field("word", $.word),
+        field("word", alias($._non_pathname_word, $.word)),
         optional(
           field(
             "text",
