@@ -17,6 +17,7 @@ const commentRecoveryCases = [
     "# printf COMMENT",
     "\necho AFTER\n",
   ]),
+  ["missing command after !", "", "!", " ", "# it's", "\necho AFTER\n"],
   ["EOF", "", ")", " ", "# printf COMMENT", ""],
   ["empty EOF comment", "", "fi", " ", "#", ""],
   ["EOF backslash", "", "&&", " ", "# printf COMMENT\\", ""],
@@ -58,16 +59,93 @@ const commentRecoveryCases = [
     "# printf COMMENT",
     "\nbody\nEND\necho AFTER\n",
   ],
+  [
+    "redirection word",
+    "echo >`2>",
+    ";",
+    "` ",
+    "# printf COMMENT",
+    "\necho AFTER\n",
+  ],
+  [
+    "operator after a word",
+    "echo BEFORE",
+    ")",
+    " \t ",
+    "# printf COMMENT",
+    "\necho AFTER\n",
+  ],
+  [
+    "hash after a stray closing parenthesis",
+    "echo a",
+    ")",
+    "",
+    "# c",
+    "\necho AFTER\n",
+    "",
+  ],
+  [
+    "apostrophe in a comment after a stray closing parenthesis",
+    "echo a",
+    ")",
+    "",
+    "# it's",
+    "\necho AFTER\n",
+    ";",
+  ],
+  [
+    "EOF comment after a stray double semicolon",
+    "echo a",
+    ";;",
+    "",
+    "# c",
+    "",
+    ";",
+  ],
+  [
+    "line continuation between an operator and a hash",
+    "echo a",
+    ")",
+    "\\\n",
+    "# c",
+    "\necho AFTER\n",
+    "",
+  ],
+  [
+    "comment adjacent to an operator before a here-document body",
+    "cat <<END a",
+    ")",
+    "",
+    "# c",
+    "\nbody\nEND\necho AFTER\n",
+    "",
+  ],
 ];
-for (const [name, before, token, gap, comment, after] of commentRecoveryCases) {
+for (const [
+  name,
+  before,
+  token,
+  gap,
+  comment,
+  after,
+  replacement = ":",
+] of commentRecoveryCases) {
   test(`recovery preserves comment boundaries and repair restores the CST: ${name}`, () => {
     const damagedText = `${before}${token}${gap}${comment}${after}`;
-    const validText = `${before}:${gap}${comment}${after}`;
+    const validText = `${before}${replacement}${gap}${comment}${after}`;
     const damaged = writeSource(`${name}-comment-damaged`, damagedText);
     const valid = writeSource(`${name}-comment-valid`, validText);
     const byte = Buffer.byteLength(before);
-    const damage = { byte, deleteBytes: 1, insert: token };
-    const repair = { byte, deleteBytes: Buffer.byteLength(token), insert: ":" };
+    const damage = {
+      byte,
+      deleteBytes: Buffer.byteLength(replacement),
+      insert: token,
+    };
+    const repair = {
+      byte,
+      deleteBytes: Buffer.byteLength(token),
+      insert: replacement,
+    };
     const start = Buffer.byteLength(before + token + gap);
     const end = start + Buffer.byteLength(comment);
     for (const options of [
@@ -112,6 +190,99 @@ for (const [name, before, token, gap, comment, after] of commentRecoveryCases) {
     );
   });
 }
+
+test("a hash adjoining a word stays literal even when the word follows a skipped operator", () => {
+  for (const [source, word, mode] of [
+    ["echo a# c\n", "a#", "valid"],
+    ['echo a)""# c\n', '""#', "recovery"],
+    ["echo a)$(x)# c\n", "$(x)#", "recovery"],
+    ["echo a)\\)# c\n", "\\)#", "recovery"],
+  ]) {
+    const result = runParse({ source: writeSource("word-hash", source), mode });
+    assert.equal(result.recovery, mode === "recovery", source);
+    const nodes = sourceNodes(result.output, source);
+    assert.ok(
+      nodes.some((node) => node.type === "word" && node.text === word),
+      source,
+    );
+    assert.ok(!nodes.some((node) => node.type === "comment"), source);
+  }
+});
+
+test("a word that cannot start or that recovery leaves does not keep its context for later commands", () => {
+  for (const before of [
+    "echo >2>",
+    "echo <0<",
+    "{ :; } >2>&1",
+    "case 2> in",
+    "case x in 2<) ;; esac",
+    "case x in a|2>) ;; esac",
+    "echo >`2>;`",
+    "echo >`2>;` >`2>;`",
+    "case x in a|`in|`) ;; esac",
+    "echo [a`2>;`b c",
+    "x=[a`2>;`b c",
+    `echo \${p#[a\`2>;\`b} c`,
+    `echo "\${p#[a\`2>;\`b}"`,
+  ]) {
+    const source = `${before}\n) # printf COMMENT\necho [a/b] [c]d AFTER\n`;
+    const result = runParse({
+      source: writeSource("abandoned-word", source),
+      mode: "recovery",
+    });
+    assert.equal(result.recovery, true, before);
+    const nodes = sourceNodes(result.output, source);
+    assert.deepEqual(
+      nodes.filter(({ type }) => type === "comment").map(({ text }) => text),
+      ["# printf COMMENT"],
+      before,
+    );
+    assert.ok(
+      nodes.some(
+        ({ type, text }) =>
+          type === "simple_command" && text === "echo [a/b] [c]d AFTER",
+      ),
+      before,
+    );
+    for (const [text, types] of [
+      ["[a/b]", ["literal", "word"]],
+      ["[c]", ["pattern_bracket_source"]],
+    ]) {
+      assert.deepEqual(
+        nodes
+          .filter((node) => node.text === text)
+          .map(({ type }) => type)
+          .sort(),
+        types,
+        `${before}: ${text}`,
+      );
+    }
+  }
+});
+
+test("a command name after an assignment or a redirection word that recovery leaves is outside its context", () => {
+  for (const source of [
+    "x=a) [c/d] e\n",
+    "export x=a;; [c/d] e\n",
+    `x=a\${} [c/d] e\n`,
+    "echo >`2>;` [c/d] e\n",
+    "echo >`2>;`&&[c/d] e\n",
+  ]) {
+    const result = runParse({
+      source: writeSource("abandoned-context", source),
+      mode: "recovery",
+    });
+    assert.equal(result.recovery, true, source);
+    assert.deepEqual(
+      sourceNodes(result.output, source)
+        .filter(({ text }) => text === "[c/d]")
+        .map(({ type }) => type)
+        .sort(),
+      ["cmd_name", "literal", "word"],
+      source,
+    );
+  }
+});
 
 const recoveryCases = [
   ["backquote pending token", ": `cat <<A)$(printf X)\n`\n", ")$", ";;$"],

@@ -1723,7 +1723,7 @@ test_recovery_comment_boundaries_preserve_context_across_serialization(void) {
   } expected[] = {
     {true, COMMENT_BOUNDARY, 0},
     {false, COMMENT_BOUNDARY, 0},
-    {false, COMMENT_START, 0},
+    {true, COMMENT_START, 0},
     {true, COMMENT_MARKER, 1},
     {true, COMMENT_TEXT_BEGIN_PIECE, 2},
     {true, COMMENT_TEXT_BEGIN_PIECE, 1},
@@ -1757,11 +1757,6 @@ test_recovery_comment_boundaries_preserve_context_across_serialization(void) {
       assert(scanner.context_count == 1);
       assert(top_context_opener(&scanner) == COMMENT_START);
       assert(top_context(&scanner)->count == 1);
-    }
-    if (index == 0) {
-      init_mock_lexer(&lexer, input, ARRAY_LENGTH(input));
-      assert(!test_state_scan(&scanner, &lexer.lexer, valid));
-      assert_scanner_matches_snapshot(&scanner, state, length);
     }
   }
   assert(offset == ARRAY_LENGTH(input));
@@ -2054,6 +2049,7 @@ test_parenthesis_recovery_defers_substitution_state_to_grammar(void) {
     assert(test_state_scan(&scanner, &lexer.lexer, valid));
     assert(lexer.lexer.result_symbol == ends[index]);
     assert(lexer.mark == 0);
+    assert(!scanner.after_recovery_operator);
     assert(scanner.context_count == 1);
     assert(scanner.contexts[0].opener == DQ_OPEN);
     assert(
@@ -3998,6 +3994,8 @@ test_separators_preserve_operator_identity_and_pending_documents(void) {
             );
           }
         }
+        assert(scanner.after_recovery_operator == (recovery != 0));
+        scanner.after_recovery_operator = false;
         assert_scanner_matches_snapshot(&scanner, before, before_length);
         clear_scanner(&scanner);
       }

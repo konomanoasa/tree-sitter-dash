@@ -13,7 +13,7 @@
 #define TREE_SITTER_SERIALIZATION_BUFFER_SIZE 1024
 #endif
 
-#define SCANNER_SERIALIZATION_VERSION 44
+#define SCANNER_SERIALIZATION_VERSION 45
 #define SCANNER_STATE_CAPACITY (TREE_SITTER_SERIALIZATION_BUFFER_SIZE - 1)
 #define COUNT_OF(array) (sizeof(array) / sizeof((array)[0]))
 #define RESERVED_WORD_CAPACITY 6
@@ -223,6 +223,7 @@ struct Scanner {
   struct LexicalEmission emission;
   bool assignment;
   bool tilde_allowed;
+  bool after_recovery_operator;
   bool here_document_end_line_consumed;
 };
 
@@ -270,6 +271,11 @@ static bool is_tilde_context(enum Token opener) {
   return opener == WORD_TILDE_START ||
     opener == ASSIGNMENT_TILDE_START ||
     opener == PARAMETER_TILDE_START;
+}
+
+static enum Token tilde_end(enum Token opener) {
+  return opener == ASSIGNMENT_TILDE_START ? ASSIGNMENT_TILDE_END
+                                          : WORD_TILDE_END;
 }
 
 static size_t pending_backquote_context(const struct Scanner *scanner) {
@@ -3651,6 +3657,17 @@ static bool word_source_can_continue(const bool *valid_symbols) {
     valid_symbols[PARAMETER_FALLBACK_LITERAL_BEGIN];
 }
 
+static bool comment_can_start(
+  const struct Scanner *scanner,
+  const bool *valid,
+  bool crossed_layout
+) {
+  /* Recovery can resume in the preceding word after a skipped operator. */
+  return crossed_layout ||
+    scanner->after_recovery_operator ||
+    !word_source_can_continue(valid);
+}
+
 static bool scan_reserved_word(TSLexer *lexer, const bool *valid_symbols) {
   if (word_source_can_continue(valid_symbols)) {
     return false;
@@ -3892,11 +3909,7 @@ static enum TermContinuation finish_term_continuation(
   const bool *valid_symbols
 );
 
-static bool classify_shell_boundary(
-  TSLexer *lexer,
-  const bool *valid_symbols,
-  bool crossed_layout
-);
+static bool classify_shell_boundary(TSLexer *lexer, const bool *valid_symbols);
 
 static bool classify_word_separator(TSLexer *lexer, const bool *valid_symbols);
 
@@ -4022,10 +4035,8 @@ static bool scan_element_boundary(
       : scan_separator_newline_boundary(scanner, lexer, valid_symbols);
   }
   if (character == '#') {
-    if (!crossed_layout && word_source_can_continue(valid_symbols)) {
-      return false;
-    }
-    return scan_comment_term_boundary(scanner, lexer, valid_symbols);
+    return comment_can_start(scanner, valid_symbols, crossed_layout) &&
+      scan_comment_term_boundary(scanner, lexer, valid_symbols);
   }
   if (
     crossed_layout &&
@@ -4036,7 +4047,7 @@ static bool scan_element_boundary(
   ) {
     return classify_word_separator(lexer, valid_symbols);
   }
-  return classify_shell_boundary(lexer, valid_symbols, crossed_layout);
+  return classify_shell_boundary(lexer, valid_symbols);
 }
 
 static bool advance_file_descriptor(TSLexer *lexer) {
@@ -4150,11 +4161,7 @@ static bool scan_file_descriptor(TSLexer *lexer) {
   return emit_symbol(lexer, FILE_DESCRIPTOR);
 }
 
-static bool classify_shell_boundary(
-  TSLexer *lexer,
-  const bool *valid_symbols,
-  bool crossed_layout
-) {
+static bool classify_shell_boundary(TSLexer *lexer, const bool *valid_symbols) {
   int32_t character = lexer->lookahead;
   if (character == '|') {
     return scan_pipe_boundary(lexer, valid_symbols);
@@ -4174,14 +4181,6 @@ static bool classify_shell_boundary(
   }
 
   if (
-    character == '#' &&
-    (crossed_layout || !word_source_can_continue(valid_symbols)) &&
-    classify_comment_boundary(lexer, valid_symbols)
-  ) {
-    return true;
-  }
-
-  if (
     valid_symbols[REDIRECT_LIST_BEGIN] &&
     (character == '<' || character == '>' || is_decimal_digit(character))
   ) {
@@ -4192,10 +4191,18 @@ static bool classify_shell_boundary(
   return false;
 }
 
-static bool scan_shell_boundary(TSLexer *lexer, const bool *valid_symbols) {
+static bool scan_shell_boundary(
+  const struct Scanner *scanner,
+  TSLexer *lexer,
+  const bool *valid_symbols
+) {
   lexer->mark_end(lexer);
   bool crossed_layout = scan_horizontal_blanks(lexer);
-  return classify_shell_boundary(lexer, valid_symbols, crossed_layout);
+  if (lexer->lookahead == '#') {
+    return comment_can_start(scanner, valid_symbols, crossed_layout) &&
+      classify_comment_boundary(lexer, valid_symbols);
+  }
+  return classify_shell_boundary(lexer, valid_symbols);
 }
 
 static bool classify_scanned_comment_boundary(
@@ -5671,7 +5678,8 @@ enum ScannerFlag {
   SCANNER_FLAG_AT_LINE_START = 2,
   SCANNER_FLAG_TILDE_ALLOWED = 4,
   SCANNER_FLAG_ASSIGNMENT = 8,
-  SCANNER_FLAG_MASK = 15,
+  SCANNER_FLAG_AFTER_RECOVERY_OPERATOR = 16,
+  SCANNER_FLAG_MASK = 31,
 };
 
 enum DocumentFlag {
@@ -5906,7 +5914,9 @@ static bool serialize_scanner_state(
     (scanner->sequence_end_pending ? SCANNER_FLAG_SEQUENCE_END_PENDING : 0) |
     (scanner->active_frame.at_line_start ? SCANNER_FLAG_AT_LINE_START : 0) |
     (scanner->tilde_allowed ? SCANNER_FLAG_TILDE_ALLOWED : 0) |
-    (scanner->assignment ? SCANNER_FLAG_ASSIGNMENT : 0);
+    (scanner->assignment ? SCANNER_FLAG_ASSIGNMENT : 0) |
+    (scanner->after_recovery_operator ? SCANNER_FLAG_AFTER_RECOVERY_OPERATOR
+                                      : 0);
   return write_state_byte(writer, flags) &&
     write_state_size(writer, scanner->backquote_depth) &&
     write_state_size(writer, scanner->substitution_depth) &&
@@ -6312,6 +6322,8 @@ static bool deserialize_scanner_state(
     (flags & SCANNER_FLAG_AT_LINE_START) != 0;
   scanner->tilde_allowed = (flags & SCANNER_FLAG_TILDE_ALLOWED) != 0;
   scanner->assignment = (flags & SCANNER_FLAG_ASSIGNMENT) != 0;
+  scanner->after_recovery_operator =
+    (flags & SCANNER_FLAG_AFTER_RECOVERY_OPERATOR) != 0;
   return true;
 }
 
@@ -6332,15 +6344,18 @@ static unsigned scanner_serialize(const struct Scanner *scanner, char *buffer) {
   return (unsigned)writer.length + 1;
 }
 
-static bool
-scan_here_document_sequence_begin(TSLexer *lexer, const bool *valid_symbols) {
+static bool scan_here_document_sequence_begin(
+  const struct Scanner *scanner,
+  TSLexer *lexer,
+  const bool *valid_symbols
+) {
   struct LookaheadLexer *lookahead = (struct LookaheadLexer *)lexer;
   size_t position = lookahead->position;
   lexer->mark_end(lexer);
   bool crossed_layout = scan_horizontal_blanks(lexer);
   if (
     lexer->lookahead == '#' &&
-    (crossed_layout || !word_source_can_continue(valid_symbols))
+    comment_can_start(scanner, valid_symbols, crossed_layout)
   ) {
     advance_to_comment_end(lexer);
   }
@@ -6627,7 +6642,7 @@ static enum ScanStep dispatch_document_line_tokens(
   if (
     valid[HERE_DOCUMENT_SEQUENCE_BEGIN] &&
     has_startable_pending_document(scanner) &&
-    scan_here_document_sequence_begin(lexer, valid)
+    scan_here_document_sequence_begin(scanner, lexer, valid)
   ) {
     return SCAN_STEP_ACCEPT;
   }
@@ -6648,7 +6663,7 @@ static enum ScanStep dispatch_boundaries(
     return scan_outcome(classify_layout_run(lexer, valid));
   }
   if (shell_boundary_starts(lexer, valid)) {
-    return scan_outcome(scan_shell_boundary(lexer, valid));
+    return scan_outcome(scan_shell_boundary(scanner, lexer, valid));
   }
   return SCAN_STEP_SKIP;
 }
@@ -7994,6 +8009,9 @@ static bool lexical_attempt(struct LogicalLexer *input, bool accepted) {
 
 static bool lexical_classify(struct LogicalLexer *input, const bool *valid) {
   TSLexer *lexer = &input->lexer;
+  if (lexer->lookahead == '#' && valid[COMMENT_START]) {
+    return advance_to_comment_end(lexer) && emit_symbol(lexer, COMMENT_START);
+  }
   if (lexer->lookahead == '#' && valid[PARAMETER_LENGTH_OPERATOR_BEGIN]) {
     enum Token symbol = parameter_hash_symbol(lexer);
     logical_rewind(input);
@@ -8216,6 +8234,20 @@ static bool lexical_pattern_literal(
   return consumed;
 }
 
+static enum Token bracket_fallback_end(const bool *valid) {
+  static const enum Token ends[] = {
+    WORD_BRACKET_FALLBACK_END,
+    ASSIGNMENT_BRACKET_FALLBACK_END,
+    PARAMETER_BRACKET_FALLBACK_END
+  };
+  for (size_t index = 0; index < COUNT_OF(ends); index += 1) {
+    if (valid[ends[index]]) {
+      return ends[index];
+    }
+  }
+  return TOKEN_COUNT;
+}
+
 static bool lexical_pattern_classify(
   const struct Scanner *scanner,
   struct LogicalLexer *input,
@@ -8232,17 +8264,8 @@ static bool lexical_pattern_classify(
     bool boundary = pattern_literal_boundary(lexer, mode) ||
       (mode.assignment && lexer->lookahead == '~' && scanner->tilde_allowed);
     if (boundary) {
-      static const enum Token ends[] = {
-        WORD_BRACKET_FALLBACK_END,
-        ASSIGNMENT_BRACKET_FALLBACK_END,
-        PARAMETER_BRACKET_FALLBACK_END
-      };
-      for (size_t index = 0; index < COUNT_OF(ends); index += 1) {
-        if (valid[ends[index]]) {
-          return emit_symbol(lexer, ends[index]);
-        }
-      }
-      return false;
+      enum Token end = bracket_fallback_end(valid);
+      return end != TOKEN_COUNT && emit_symbol(lexer, end);
     }
   }
   static const enum Token contents[] = {
@@ -8359,8 +8382,7 @@ static bool scan_tilde_end(
   if (!is_tilde_context(context)) {
     return false;
   }
-  enum Token end =
-    context == ASSIGNMENT_TILDE_START ? ASSIGNMENT_TILDE_END : WORD_TILDE_END;
+  enum Token end = tilde_end(context);
   struct PatternMode mode =
     pattern_mode(scanner, context == PARAMETER_TILDE_START);
   if (!valid[end] || !pattern_literal_boundary(&input->lexer, mode)) {
@@ -8426,6 +8448,37 @@ static bool classify_here_document_end_text(
   return emit_symbol(&input->lexer, symbol);
 }
 
+static bool word_start_ahead(struct LogicalLexer *input) {
+  TSLexer *lexer = &input->lexer;
+  if (is_token_delimiter(lexer) || !is_word_element_start(lexer)) {
+    return false;
+  }
+  struct LogicalPosition start = logical_position(input);
+  bool descriptor = advance_file_descriptor(lexer);
+  logical_restore_position(input, &start);
+  return !descriptor;
+}
+
+static bool is_left_word_context(enum Token opener, const bool *valid) {
+  if (opener == NON_PATHNAME_WORD_BEGIN) {
+    return !valid[NON_PATHNAME_WORD_END];
+  }
+  if (is_tilde_context(opener)) {
+    return !valid[tilde_end(opener)];
+  }
+  return is_bracket_fallback_context(opener) &&
+    bracket_fallback_end(valid) == TOKEN_COUNT;
+}
+
+static bool leave_word_contexts(struct Scanner *scanner, const bool *valid) {
+  while (is_left_word_context(top_context_opener(scanner), valid)) {
+    if (!source_context_pop(scanner)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool classify_logical_source(
   struct Scanner *scanner,
   struct LogicalLexer *input,
@@ -8446,23 +8499,25 @@ static bool classify_logical_source(
   if (scan_tilde_end(scanner, input, valid)) {
     return true;
   }
-  enum Token opener = top_context_opener(scanner);
-  if (
-    opener == NON_PATHNAME_WORD_BEGIN &&
-    valid[NON_PATHNAME_WORD_END] &&
-    is_token_delimiter(&input->lexer)
-  ) {
-    return emit_symbol(&input->lexer, NON_PATHNAME_WORD_END) &&
-      source_context_pop(scanner);
+  if (!valid[COMMAND_OPEN] && is_token_delimiter(&input->lexer)) {
+    if (!leave_word_contexts(scanner, valid)) {
+      return false;
+    }
+    enum Token opener = top_context_opener(scanner);
+    if (opener == NON_PATHNAME_WORD_BEGIN) {
+      return emit_symbol(&input->lexer, NON_PATHNAME_WORD_END) &&
+        source_context_pop(scanner);
+    }
+    if (opener == TOKEN_COUNT || is_substitution_context(opener)) {
+      /* Recovery already popped this word. */
+      if (valid[NON_PATHNAME_WORD_END]) {
+        return emit_symbol(&input->lexer, NON_PATHNAME_WORD_END);
+      }
+      scanner->assignment = false;
+    }
   }
   if (
-    (opener == TOKEN_COUNT || is_substitution_context(opener)) &&
-    is_token_delimiter(&input->lexer)
-  ) {
-    scanner->assignment = false;
-  }
-  if (
-    is_backquote_context(opener) &&
+    is_backquote_context(top_context_opener(scanner)) &&
     pending_backquote_context(scanner) != SIZE_MAX
   ) {
     if (classify_backquote_remainder(scanner, input, valid)) return true;
@@ -8497,11 +8552,7 @@ static bool classify_logical_source(
   }
   clear_scanner(&control);
   logical_rewind(input);
-  if (
-    valid[NON_PATHNAME_WORD_BEGIN] &&
-    !is_token_delimiter(&input->lexer) &&
-    is_word_element_start(&input->lexer)
-  ) {
+  if (valid[NON_PATHNAME_WORD_BEGIN] && word_start_ahead(input)) {
     return emit_symbol(&input->lexer, NON_PATHNAME_WORD_BEGIN) &&
       source_context_push(scanner, NON_PATHNAME_WORD_BEGIN);
   }
@@ -8523,12 +8574,6 @@ static bool classify_logical_source(
       return emit_symbol(&input->lexer, symbol);
     }
   }
-  if (valid[COMMENT_START] && input->lexer.lookahead == '#') {
-    if (!advance_to_comment_end(&input->lexer)) {
-      return false;
-    }
-    return emit_symbol(&input->lexer, COMMENT_START);
-  }
   return lexical_attempt(
            input,
            lexical_pattern_classify(scanner, input, valid)
@@ -8549,19 +8594,10 @@ static bool classify_word_start(
       valid[WORD_INITIAL_LITERAL_BEGIN + index];
     available = available || valid[WORD_INITIAL_LITERAL_BEGIN + index];
   }
-  if (
-    !available ||
-    is_token_delimiter(&input->lexer) ||
-    !is_word_element_start(&input->lexer)
-  ) {
+  if (!available || !word_start_ahead(input)) {
     return false;
   }
-  if (is_decimal_digit(input->lexer.lookahead)) {
-    if (advance_file_descriptor(&input->lexer)) {
-      return false;
-    }
-    logical_rewind(input);
-  }
+  scanner->assignment = false;
   if (!classify_logical_source(scanner, input, word_valid)) {
     return false;
   }
@@ -8660,6 +8696,8 @@ select_recovery_symbols(const struct Scanner *scanner, bool *valid) {
   bool shell_level = opener == TOKEN_COUNT || is_substitution_context(opener);
   valid[COMMENT_BOUNDARY] = shell_level;
   valid[TRAILING_COMMENT_BOUNDARY] = shell_level;
+  valid[COMMENT_START] = opener == COMMENT_START;
+  valid[NON_PATHNAME_WORD_END] = opener == NON_PATHNAME_WORD_BEGIN;
   if (scanner->emission.active || !recovery_word_context(scanner)) {
     return;
   }
@@ -8713,13 +8751,20 @@ static bool classify_recovery_source(
   if (recovery_word_context(scanner)) {
     return classify_logical_source(scanner, input, valid);
   }
-  int32_t character = input->lexer.lookahead;
-  if (
-    character == '#' &&
-    (valid[COMMENT_BOUNDARY] || valid[TRAILING_COMMENT_BOUNDARY])
-  ) {
-    return classify_comment_boundary(&input->lexer, valid);
+  if (valid[NON_PATHNAME_WORD_END] && is_token_delimiter(&input->lexer)) {
+    return emit_symbol(&input->lexer, NON_PATHNAME_WORD_END) &&
+      source_context_pop(scanner);
   }
+  if (valid[COMMENT_BOUNDARY] || valid[TRAILING_COMMENT_BOUNDARY]) {
+    if (is_horizontal_blank(input->lexer.lookahead)) {
+      input->lexer.advance(&input->lexer, false);
+    }
+    if (input->lexer.lookahead == '#') {
+      return classify_comment_boundary(&input->lexer, valid);
+    }
+    logical_rewind(input);
+  }
+  int32_t character = input->lexer.lookahead;
   static const struct LexicalPunctuation reserved_punctuation[] = {
     {'{', LEFT_BRACE},
     {'}', RIGHT_BRACE},
@@ -9061,6 +9106,7 @@ static bool scan_source(
   };
   for (size_t index = 0; index < COUNT_OF(ends); index += 1) {
     if (valid[ends[index]]) {
+      scanner->after_recovery_operator = false;
       lexer->result_symbol = (TSSymbol)ends[index];
       return source_context_commit(scanner, ends[index]);
     }
@@ -9092,6 +9138,7 @@ static bool scan_source(
     return false;
   }
   size_t leading = logical_raw_position(&input);
+  int32_t first = input.lexer.lookahead;
   bool accepted = false;
   enum ScanStep retained =
     scan_retained_token(scanner, &input, lexer, valid, recovering);
@@ -9125,6 +9172,11 @@ static bool scan_source(
                : classify_logical_source(scanner, &input, valid)
   ) {
     accepted = accept_classified_source(scanner, &input, valid, recovering);
+    if (scanner->emission.active) {
+      scanner->after_recovery_operator = recovering &&
+        valid[COMMENT_BOUNDARY] &&
+        (is_control_operator_start(first) || first == '\n');
+    }
     lexer->result_symbol = input.lexer.result_symbol;
   }
   accepted = accepted && !native.failed && !input.cursor.failed;
@@ -9200,11 +9252,6 @@ bool tree_sitter_dash_external_scanner_scan(
       break;
     }
   }
-  bool contextual_symbols[TOKEN_COUNT];
-  if (recovering) {
-    select_recovery_symbols(&payload->state, contextual_symbols);
-    valid_symbols = contextual_symbols;
-  }
   struct Scanner next = {0};
   if (!deserialize_scanner_state(
         &next,
@@ -9213,6 +9260,19 @@ bool tree_sitter_dash_external_scanner_scan(
       )) {
     clear_scanner(&next);
     return false;
+  }
+  bool contextual_symbols[TOKEN_COUNT];
+  if (recovering) {
+    /* Only non-pathname words survive recovery until their delimiter. */
+    static const bool restart_symbols[TOKEN_COUNT] = {
+      [NON_PATHNAME_WORD_END] = true,
+    };
+    if (!next.emission.active && !leave_word_contexts(&next, restart_symbols)) {
+      clear_scanner(&next);
+      return false;
+    }
+    select_recovery_symbols(&next, contextual_symbols);
+    valid_symbols = contextual_symbols;
   }
   char bytes[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
   unsigned length;

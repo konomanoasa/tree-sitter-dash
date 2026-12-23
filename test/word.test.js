@@ -383,6 +383,46 @@ test("parameter operators control whether assignment colons separate tilde prefi
   }
 });
 
+test("command substitutions and arithmetic expansions keep the assignment context of their word", () => {
+  for (const { source, tildes, brackets } of [
+    {
+      source: "x=$(echo):~ y=$((1)):~root\n",
+      tildes: ["~", "~root"],
+      brackets: [],
+    },
+    {
+      source: "export x=a$(echo)b:~ y=$(x=$(echo):~):~\n",
+      tildes: ["~", "~", "~"],
+      brackets: [],
+    },
+    {
+      source: "x=$(echo)[a/b] y=$((1))[c/d]\n",
+      tildes: [],
+      brackets: ["[a/b]", "[c/d]"],
+    },
+    {
+      source: ": $(echo):~ $((1))[a/b]; x=$(echo) : [c/d]:~\n",
+      tildes: [],
+      brackets: [],
+    },
+  ]) {
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("assignment-context", source)),
+      source,
+    );
+    for (const [type, expected] of [
+      ["tilde_expansion", tildes],
+      ["pattern_bracket_source", brackets],
+    ]) {
+      assert.deepEqual(
+        nodes.filter((node) => node.type === type).map(({ text }) => text),
+        expected,
+        source,
+      );
+    }
+  }
+});
+
 test("tilde eligibility depends on the complete logical username in each context", () => {
   for (const [source, ...prefixes] of [
     [
