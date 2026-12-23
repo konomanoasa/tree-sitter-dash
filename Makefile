@@ -1,5 +1,5 @@
 NAME := tree-sitter-dash
-VERSION := 0.10.0
+VERSION := 0.11.0
 DESCRIPTION := Tree-sitter grammar for Dash.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-dash
 
