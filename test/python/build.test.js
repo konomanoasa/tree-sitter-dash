@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   cpSync,
+  existsSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -9,9 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import npmPackage from "../../package.json" with { type: "json" };
 import {
   assertLicenses,
   assertMetadata,
+  configuration,
   execute,
   packageName,
   referencePlatform,
@@ -19,6 +22,10 @@ import {
   run,
   unpackNpmArchive,
 } from "../support/build.js";
+
+const distributionName = npmPackage.name.replace(/^@([^/]+)\//, "$1-");
+const policy = "PARSING_POLICY.md";
+const hasPolicy = existsSync(join(root, policy));
 
 test("Python distribution metadata matches the configured grammar", {
   skip: !referencePlatform,
@@ -32,7 +39,7 @@ test("Python distribution metadata matches the configured grammar", {
       "import json, tomllib; print(json.dumps(tomllib.load(open('pyproject.toml', 'rb'))['project']))",
     ]),
   );
-  assert.equal(project.name, packageName);
+  assert.equal(project.name, distributionName);
   assertMetadata(
     project.version,
     project.description,
@@ -56,13 +63,17 @@ test("sdist, wheel and npm archives install the public Python binding in isolate
     const source = join(directory, "source");
     for (const path of [
       "LICENSE",
-      "PARSING_POLICY.md",
+      ...(existsSync(join(root, "unicode")) ? ["LICENSE-UNICODE"] : []),
+      ...(hasPolicy ? [policy] : []),
       "README.md",
       "bindings/python",
+      ...(existsSync(join(root, "common")) ? ["common"] : []),
       "pyproject.toml",
-      "queries",
       "setup.py",
-      "src",
+      ...configuration.grammars.flatMap(({ path, highlights }) => [
+        join(path, "src"),
+        highlights,
+      ]),
     ]) {
       cpSync(join(root, path), join(source, path), { recursive: true });
     }
@@ -110,12 +121,14 @@ test("sdist, wheel and npm archives install the public Python binding in isolate
         ["pip", "install", "--python", executable, archive, runtime],
         directory,
       );
-      assert.deepEqual(
-        readFileSync(
-          join(environment, "share", "doc", packageName, "PARSING_POLICY.md"),
-        ),
-        readFileSync(join(root, "PARSING_POLICY.md")),
-      );
+      if (hasPolicy) {
+        assert.deepEqual(
+          readFileSync(
+            join(environment, "share", "doc", distributionName, policy),
+          ),
+          readFileSync(join(root, policy)),
+        );
+      }
       const result = execute(
         executable,
         ["-I", join(import.meta.dirname, "bindings.test.py")],
@@ -133,11 +146,12 @@ test("sdist, wheel and npm archives install the public Python binding in isolate
             "from importlib.metadata import distribution",
             "from importlib.resources import files",
             "from sys import argv",
-            "assert not files('tree_sitter_dash').joinpath('binding.c').is_file()",
+            "assert not files(argv[2]).joinpath('binding.c').is_file()",
             "dist = distribution(argv[1])",
             "print(next(p.locate().parent for p in dist.files if p.parts[-2:] == ('licenses', 'LICENSE')))",
           ].join("\n"),
-          packageName,
+          distributionName,
+          packageName.replaceAll("-", "_"),
         ],
         directory,
       );

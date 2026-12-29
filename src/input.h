@@ -141,7 +141,7 @@ static void logical_load(struct LogicalLexer *input) {
                                                   : SOURCE_BACKQUOTE_BOUNDARY;
 }
 
-static bool logical_backquote_end(const struct LogicalLexer *input) {
+static inline bool logical_backquote_end(const struct LogicalLexer *input) {
   if (
     input == NULL ||
     input->result != SOURCE_CHARACTER ||

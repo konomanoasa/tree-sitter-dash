@@ -1,110 +1,165 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import { grammars } from "../scripts/tree-sitter.js";
 import {
-  parserLibrary,
-  runParserCommand,
-  writeSource,
-} from "./support/parser.js";
-import {
-  editingWorkloads,
-  scaleFactors,
-  scalingWorkloads,
-} from "./support/workloads.js";
+  buildParser,
+  createTreeSitter,
+  grammars,
+} from "../scripts/tree-sitter.js";
+import { performanceCases } from "./support/workloads.js";
 
-const measurementSamples = 3;
 const warmupSamples = 1;
-const ordinaryDurationLimitMs = 1000;
+const measurementSamples = 3;
+const parseTimeoutMs = 60_000;
 const maximumDurationMultiplier = 8;
 const scalingSlackMs = 100;
-const recoveryBlankCount = 4096;
+const ordinaryLimitMs = 1000;
+const sizes = [256, 512, 1024];
+const workloads = [
+  {
+    languages: ["dash"],
+    unit: "echo aaaa\n",
+    focus: "alpha() { echo beta; }\n",
+    local: ["b", "c"],
+    structure: ["}", ""],
+  },
+];
 
-function medianDurations(source, edits = [], mode = "valid") {
-  const arguments_ = [
+function createTimer(runner, grammar) {
+  const library = buildParser(runner);
+  const path = join(runner.directory, "input");
+  const command = [
     "parse",
     "--lib-path",
-    parserLibrary,
+    library,
     "--lang-name",
-    grammars[0].name,
-    "--time",
+    grammar.name,
+    "--encoding",
+    "utf8",
     "--quiet",
+    "--time",
   ];
-  if (edits.length > 0) {
-    arguments_.push(
-      "--edits",
-      ...edits.map(
-        ({ byte, deleteBytes, insert }) => `${byte} ${deleteBytes} ${insert}`,
-      ),
-    );
-  }
-  arguments_.push("--", source);
-  const samples = [];
-  for (let run = 0; run < measurementSamples + warmupSamples; run += 1) {
-    const { stdout } = runParserCommand(
-      arguments_,
-      mode === "valid" ? [0] : [0, 1],
-    );
-    const durations = [
-      ...stdout.matchAll(/(Parse|Edit):[ ]+([0-9.]+) ms/g),
-    ].map((match) => Number(match[2]));
-    assert.equal(durations.length, edits.length > 0 ? 2 : 1, stdout);
-    assert.ok(durations.every(Number.isFinite), stdout);
-    if (run >= warmupSamples) samples.push(durations);
-  }
-  return samples[0].map((_, index) => {
-    const sorted = samples.map((sample) => sample[index]).sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)];
-  });
+  return (operation, { source, edits = [], statuses = [0] }) => {
+    writeFileSync(path, source);
+    const args = [...command];
+    if (edits.length)
+      args.push(
+        "--edits",
+        ...edits.map(
+          ({ byte, deleteBytes, insert }) => `${byte} ${deleteBytes} ${insert}`,
+        ),
+      );
+    args.push("--", path);
+    const timing = edits.length
+      ? /\bEdit: +([0-9.]+) ms/
+      : /\bParse: +([0-9.]+) ms/;
+    const description = `${operation}, ${Buffer.byteLength(source)} bytes`;
+    const samples = [];
+    for (let run = 0; run < warmupSamples + measurementSamples; run++) {
+      const result = runner.run(args, { timeout: parseTimeoutMs });
+      assert.ifError(result.error);
+      const output = `${description}\n${result.stdout}${result.stderr}`;
+      assert.equal(result.signal, null, output);
+      assert.ok(statuses.includes(result.status), output);
+      const ms = Number(result.stdout.match(timing)?.[1]);
+      assert.ok(Number.isFinite(ms) && ms >= 0, output);
+      if (run >= warmupSamples) samples.push(ms);
+    }
+    return samples.sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+  };
 }
 
-function reportOrdinaryDurations(context, name, durations) {
-  context.diagnostic(
-    `${name}: parse/edit sequence times ${durations.join(" / ")}ms`,
-  );
-  for (const duration of durations) {
+function applyEdits(source, edits) {
+  let bytes = Buffer.from(source);
+  for (const { byte, deleteBytes, insert } of edits) {
     assert.ok(
-      duration <= ordinaryDurationLimitMs,
-      `${name}: ${duration}ms exceeds ${ordinaryDurationLimitMs}ms`,
+      byte >= 0 && deleteBytes >= 0 && byte + deleteBytes <= bytes.length,
     );
+    bytes = Buffer.concat([
+      bytes.subarray(0, byte),
+      Buffer.from(insert),
+      bytes.subarray(byte + deleteBytes),
+    ]);
+  }
+  return bytes;
+}
+
+function operations(
+  size,
+  { unit, prefix = "", focus, suffix = "", local, structure },
+) {
+  const side = unit.repeat(size / 2);
+  const before = prefix + side;
+  const after = side + suffix;
+  const source = before + focus + after;
+  function edit([remove, insert]) {
+    const index = focus.indexOf(remove);
+    assert.ok(index >= 0, remove);
+    return {
+      byte: Buffer.byteLength(before + focus.slice(0, index)),
+      deleteBytes: Buffer.byteLength(remove),
+      insert,
+    };
+  }
+
+  const change = edit(structure);
+  const [remove, insert] = structure;
+  const changed = before + focus.replace(remove, () => insert) + after;
+  const repair = {
+    byte: change.byte,
+    deleteBytes: Buffer.byteLength(insert),
+    insert: remove,
+  };
+  return {
+    fresh: { source },
+    local: { source, edits: [edit(local)] },
+    structure: { source, edits: [change], statuses: [0, 1] },
+    repair: { source: changed, edits: [repair] },
+  };
+}
+
+function measure(context, time, inputs, ordinary = false) {
+  const baseline = new Map();
+  for (const input of inputs) {
+    const bytes = Buffer.byteLength(input.fresh.source);
+    const result = { bytes };
+    for (const [operation, sample] of Object.entries(input)) {
+      const ms = time(operation, sample);
+      result[`${operation}Ms`] = ms;
+      if (!baseline.has(operation)) baseline.set(operation, ms);
+      const limit =
+        baseline.get(operation) * maximumDurationMultiplier + scalingSlackMs;
+      assert.ok(
+        ms <= limit,
+        `${operation}, ${bytes} bytes: ${ms}ms exceeds ${limit}ms`,
+      );
+      if (ordinary)
+        assert.ok(
+          ms <= ordinaryLimitMs,
+          `${operation}, ${bytes} bytes: expected ${ms}ms <= ${ordinaryLimitMs}ms`,
+        );
+    }
+    context.diagnostic(JSON.stringify(result));
   }
 }
 
-for (const { name, source, edits } of editingWorkloads()) {
-  test(`dash: ${name} stays within the ordinary editing budget`, (context) => {
-    reportOrdinaryDurations(
+for (const grammar of grammars) {
+  test(`${grammar.name}: fresh parsing, local edits, structural changes and repairs as input grows`, async (context) => {
+    using runner = createTreeSitter();
+    const time = createTimer(runner, grammar);
+    const workload = workloads.find(({ languages }) =>
+      languages.includes(grammar.name),
+    );
+    assert.ok(workload, grammar.name);
+    measure(
       context,
-      name,
-      medianDurations(writeSource(name, source), edits, "recovery"),
+      time,
+      sizes.map((size) => operations(size, workload)),
     );
-  });
-}
-const scalingCases = [
-  ...scalingWorkloads.map((workload) => ({ ...workload, mode: "valid" })),
-  ...[
-    ["comment", "# printf COMMENT"],
-    ["command", "echo AFTER"],
-  ].map(([kind, tail]) => ({
-    name: `recovery blanks before ${kind}`,
-    units: recoveryBlankCount,
-    source: (count) => `)${" ".repeat(count)}${tail}\n`,
-    mode: "recovery",
-  })),
-];
-for (const { name, units, source, mode } of scalingCases) {
-  test(`dash: ${name} stays within the growth budget`, (context) => {
-    const durations = scaleFactors.map(
-      (factor) =>
-        medianDurations(
-          writeSource(`${name}-${factor}`, source(units * factor)),
-          [],
-          mode,
-        )[0],
-    );
-    context.diagnostic(`${name}: ${durations.join(" / ")}ms`);
-    for (const duration of durations.slice(1)) {
-      assert.ok(
-        duration <= durations[0] * maximumDurationMultiplier + scalingSlackMs,
-        name,
+    for (const { name, inputs, ordinary } of performanceCases(applyEdits)) {
+      await context.test(name, (subtest) =>
+        measure(subtest, time, inputs, ordinary),
       );
     }
   });

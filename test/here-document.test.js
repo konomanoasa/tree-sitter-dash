@@ -1114,3 +1114,470 @@ for (const [name, innerWord, innerBodyType] of [
     assertIncrementalEqualsFresh(initial, initial, name, insert, remove);
   });
 }
+
+test("pending legacy tokens close only the first command substitution across enclosing contexts", () => {
+  for (const [token, body] of [
+    [")", "$(first)$(second)"],
+    [")", "$(\nfirst\n$(second)"],
+    [")", `\${v:-$(first)}$(second)`],
+    [")", "$((1+$(first)))$(second)"],
+    [")", "$((1))$(first)$(second)"],
+    [")", '\\`ignored \\"\\`$(second)'],
+    [")", "\\`\\`$(second)"],
+    [";;", '\\`ignored \\"\\`$(second)'],
+    [";;", "\\`\\`$(second)"],
+  ]) {
+    const substitution = `\`cat <<A${token}${body}\n\``;
+    for (const source of [
+      `: ${substitution}\n`,
+      `: "${substitution}"\n`,
+      `: $((1+${substitution}))\n`,
+      `: [${substitution}]\n`,
+      `: \${v:-${substitution}}\n`,
+      `cat <<OUT\n${substitution}\nOUT\n`,
+    ]) {
+      const nodes = sourceNodes(
+        parseValidCst(writeSource("pending-legacy-token", source)),
+        source,
+      );
+      const commands = nodes.filter(({ type }) => type === "cmd_name");
+      assert.deepEqual(
+        commands.map(({ text }) => text),
+        [source.startsWith("cat") ? "cat" : ":", "cat", "second"],
+        source,
+      );
+      const substitutions = nodes.filter(
+        ({ type }) => type === "command_substitution",
+      );
+      assert.deepEqual(
+        substitutions.map(({ text }) => text),
+        body.startsWith("\\`") ? ["$(second)"] : ["$(", "$(second)"],
+        source,
+      );
+    }
+  }
+});
+
+test("retained words expose only local operators, redirects and command arguments", () => {
+  for (const [suffix, type, text] of [
+    ["", "command_substitution", "$()"],
+    ["| next", "pipe_sequence", "| next"],
+    ["&& next", "and_or", "&& next"],
+    ["; next", "list", "; next"],
+    ["&", "complete_command", "&"],
+    [">out", "cmd_suffix", ">out"],
+  ]) {
+    const source = `: \`cat <<A <<B)probe\nA\n$(${suffix})\nB\n\`\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("retained-source", source)),
+      source,
+    );
+    assert.ok(
+      nodes.some((node) => node.type === type && node.text === text),
+      source,
+    );
+    const local = nodes.filter(
+      ({ start, end }) =>
+        start >= source.indexOf("$(") && end <= source.indexOf("\nB"),
+    );
+    assert.ok(
+      local.every(({ start, end }) => end > start),
+      source,
+    );
+    assert.deepEqual(
+      local.filter(({ type }) => type === "cmd_name").map(({ text }) => text),
+      suffix.endsWith("next") ? ["next"] : [],
+      source,
+    );
+  }
+  const source = ": `cat <<A($(printf X))\n`\n";
+  const nodes = sourceNodes(
+    parseValidCst(writeSource("retained-subshell", source)),
+    source,
+  );
+  const subshell = nodes.find(({ type }) => type === "subshell");
+  assert.equal(subshell?.text, "printf X)");
+  assert.deepEqual(
+    nodes
+      .filter(
+        ({ type, start, end }) =>
+          type.startsWith('"') &&
+          start >= subshell.start &&
+          end <= subshell.end,
+      )
+      .map(({ type }) => type),
+    ['")"'],
+  );
+});
+
+test("compound remainders preserve word classes, reserved starts and body overwrites", () => {
+  for (const header of [
+    "(cat <<A)",
+    "{ cat <<A; } ",
+    "if :; then cat <<A; fi ",
+  ]) {
+    for (const [word, commandWord] of [
+      ["probe", false],
+      ["1", false],
+      ["12", false],
+      ["v=VALUE", true],
+      ["'v=VALUE'", false],
+      ["v\\\n=VALUE", true],
+    ]) {
+      const source = `: \`${header}${word}\n$(printf X)\nA\n\`\n`;
+      const nodes = sourceNodes(
+        parseValidCst(writeSource("compound-retained-word", source)),
+        source,
+      );
+      const local = nodes.filter(
+        ({ start, end }) =>
+          start >= source.indexOf("$(") && end <= source.indexOf("\nA\n"),
+      );
+      assert.equal(
+        local.some(({ type }) => type === "cmd_name"),
+        false,
+        source,
+      );
+      assert.deepEqual(
+        local.filter(({ type }) => type === "cmd_word").map(({ text }) => text),
+        commandWord ? ["printf"] : [],
+        source,
+      );
+    }
+  }
+  for (const [token, suffix, owner] of [
+    ["if", ":; then :; fi", "if_clause"],
+    ["for", "x; do :; done", "for_clause"],
+    ["case", "x in x) :;; esac", "case_clause"],
+    ["while", ":; do :; done", "while_clause"],
+    ["until", ":; do :; done", "until_clause"],
+    ["{", ":; }", "brace_group"],
+    ["!", "printf X", "pipeline"],
+    ["probe", " () { :; }", "function_definition"],
+  ]) {
+    const source = `: \`(cat <<A)${token}\n$(${suffix})\nA\n\`\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("compound-retained-opener", source)),
+      source,
+    );
+    const local = nodes.filter(
+      ({ start, end }) =>
+        start >= source.indexOf("$(") && end <= source.indexOf("\nA\n"),
+    );
+    assert.ok(
+      local.some(({ type }) => type === owner),
+      source,
+    );
+    assert.equal(
+      local.some(({ text }) => text === token),
+      false,
+      source,
+    );
+    assert.ok(
+      local.every(({ start, end }) => end > start),
+      source,
+    );
+  }
+  const source = ": `(cat <<A <<B)if\nA\n$(printf X)\nB\n`\n";
+  const nodes = sourceNodes(
+    parseValidCst(writeSource("compound-retained-overwrite", source)),
+    source,
+  );
+  assert.deepEqual(
+    nodes.filter(({ type }) => type === "cmd_name").map(({ text }) => text),
+    [":", "cat"],
+  );
+  assert.equal(
+    nodes.some(({ type }) => type === "if_clause"),
+    false,
+  );
+});
+
+test("pending tokens are overwritten by each body until the first parsed substitution consumes them", () => {
+  for (const [inner, names, words] of [
+    [
+      "cat <<A <<'B' <<C)probe\nA\nv=VALUE\nB\n$(printf X)$(later)\nC\n",
+      [":", "cat", "later"],
+      ["printf"],
+    ],
+    ["cat <<A <<B)$(:)\nA\n$(printf X)\nB\n", [":", "cat", "printf"], []],
+    [
+      `cat <<A <<B)\${v:-$(:)}\nA\n$(printf X)\nB\n`,
+      [":", "cat", "printf"],
+      [],
+    ],
+    [
+      "cat <<A <<B)probe\nA\n\\`printf X)ignored\\`$(later)\nB\n",
+      [":", "cat", "later"],
+      [],
+    ],
+    ["cat <<A <<B\nprobe\nA\n$(printf X)\nB\n", [":", "cat", "printf"], []],
+  ]) {
+    const source = `: \`${inner}\`\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("retained-consumption", source)),
+      source,
+    );
+    assert.deepEqual(
+      nodes.filter(({ type }) => type === "cmd_name").map(({ text }) => text),
+      names,
+      source,
+    );
+    assert.deepEqual(
+      nodes.filter(({ type }) => type === "cmd_word").map(({ text }) => text),
+      words,
+      source,
+    );
+  }
+  for (const suffix of ["next (ignored", "next;;ignored", "next; fi ignored"]) {
+    const source = `: \`cat <<A <<B)probe\nA\n\\\`${suffix}\\\`\nB\n\`\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("retained-remainder", source)),
+      source,
+    );
+    assert.equal(
+      nodes.filter(({ type }) => type === "backquote_remainder").length,
+      2,
+      source,
+    );
+  }
+});
+
+test("bracket and class lookahead use the retained token at the first substitution in the pattern", () => {
+  for (const [header, pattern, characterClass] of [
+    ["cat <<E)", "[a$(]"],
+    ["cat <<E)", "[$(a$(printf ])]"],
+    ["cat <<E)", `[\${p:-$(a}]`],
+    ["cat <<E)", "[[:a$((1+$(2))b:]]", "[:a$((1+$(2))b:]"],
+    ["cat <<E)", "[\\`printf a\\`$(printf ])]"],
+    ["cat <<E(", "[$(printf a) && printf ])]"],
+    ["(cat <<E)case\n", "[$(a in a) printf ];; esac)]"],
+    ["(cat <<E)word\n", "[$(case)]"],
+    ["(cat <<E)n=v\n", "[$(case)]"],
+  ]) {
+    const source = `: \`${header}\${v#${pattern}}\nE\n\`\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("retained-pattern", source)),
+      source,
+    );
+    for (const [type, expected] of [
+      ["pattern_bracket_source", [pattern]],
+      [
+        "pattern_character_class_source",
+        characterClass ? [characterClass] : [],
+      ],
+    ]) {
+      assert.deepEqual(
+        nodes.filter((node) => node.type === type).map((node) => node.text),
+        expected,
+        source,
+      );
+    }
+  }
+});
+
+test("retained declaration and forwarding commands keep assignment arguments and tilde context", () => {
+  for (const [command, suffix, names] of [
+    ["export", "x=$v y=~", ["x", "y"]],
+    ["'ex'port", "x=$v y=~", ["x", "y"]],
+    ["readonly", "x=$v y=~", ["x", "y"]],
+    ["local", ">out y=~", ["y"]],
+    ["command", "export x=$v y=~", ["x", "y"]],
+    ["command", "-p -- export x=$v y=~", ["x", "y"]],
+    ["'command'", "-- readonly y=~", ["y"]],
+    ["command", ">out -p export y=~", ["y"]],
+    ["command", "-v export y=~", []],
+    ["command", "-- -- export y=~", []],
+    ["probe", "x=$v y=~", []],
+  ]) {
+    const source = `: \`(cat <<A)${command}\n$(${suffix})\nA\n\`\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("retained-declaration", source)),
+      source,
+    );
+    assert.deepEqual(
+      nodes
+        .filter(
+          ({ type, field }) => type === "variable_name" && field === "name",
+        )
+        .map(({ text }) => text),
+      names,
+      source,
+    );
+    assert.equal(
+      nodes.filter(({ type }) => type === "tilde_expansion").length,
+      names.length ? 1 : 0,
+      source,
+    );
+  }
+});
+
+test("retained tokens preserve invalid command and function boundaries", () => {
+  for (const inner of [
+    "cat <<A($(printf X)\n",
+    "cat <<A <<B)probe\nA\n$( () { :; })\nB\n",
+    "cat <<A <<B)probe\nA\n$(if :; then :; fi)\nB\n",
+    "(cat <<A)in\n$(printf X)\nA\n",
+    "(cat <<A)in\n\\`printf X\\`\nA\n",
+    "(cat <<A)export\n$( () { :; })\nA\n",
+    "(cat <<A)'probe'\n$( () { :; })\nA\n",
+    ...[
+      ";;",
+      "; then ",
+      "; elif ",
+      "; else ",
+      "; fi ",
+      "; do ",
+      "; done ",
+      "; esac ",
+      "; } ",
+    ].map((token) => `cat <<A${token}$(:)\n`),
+  ]) {
+    const source = `: \`${inner}\`\n`;
+    assert.equal(
+      hasRecovery(
+        runParse({
+          source: writeSource("invalid-retained-token", source),
+          mode: "recovery",
+        }).output,
+      ),
+      true,
+      source,
+    );
+  }
+});
+
+test("edits to earlier bodies update retained classifications and repairs restore fresh CSTs", () => {
+  for (const [source, removed, inserted, mode] of [
+    [
+      ": `cat <<A <<B)v=VALUE\nA\n$(v=NEXT printf X)\nB\n`\n",
+      "<<A",
+      "<<'A'",
+      "valid",
+    ],
+    [
+      ": `cat <<'A' <<B)v=VALUE\nA\n$(v=NEXT printf X)\nB\n`\n",
+      "v=VALUE",
+      "v+=VALUE",
+      "valid",
+    ],
+    [": `cat <<A <<B)A\n$( () { :; })\nB\n`\n", ")A", ")probe\nA", "recovery"],
+    [": `cat <<A <<B)probe\nA\n$(printf X)\nB\n`\n", "probe", "$(:)", "valid"],
+    [": `cat <<A($(printf X))\n`\n", "A(", "A)", "valid"],
+    [": `(cat <<A)probe\n$(printf X)\nA\n`\n", "probe", "v=VALUE", "valid"],
+    [": `(cat <<A)probe\n$(x=$v y=~)\nA\n`\n", "probe", "export", "valid"],
+    [": `(cat <<A)command\n$(-p export y=~)\nA\n`\n", "-p", "-v", "valid"],
+    [": `(cat <<A)if\n$(:; then :; fi)\nA\n`\n", ")if", ")probe", "recovery"],
+    [": `(cat <<A)probe\n$()\nA\n`\n", "probe", "}", "recovery"],
+    [": `(cat <<A)probe\n\\`\\`\nA\n`\n", "probe", "in", "recovery"],
+    [": `(cat <<A)probe\n\\`:\\`\nA\n`\n", "probe", "in", "recovery"],
+    [": `(cat <<A)probe\n\\`v=X\\`\nA\n`\n", "probe", "in", "recovery"],
+    [": `(cat <<A)probe\n\\`printf X\\`\nA\n`\n", "probe", "}", "valid"],
+    [": `(cat <<A)probe\n$(\nnext)\nA\n`\n", "next", "", "valid"],
+    [": `(cat <<A)v=X\n$(\nnext)\nA\n`\n", "$(\n", "$( ", "valid"],
+    [": `(cat <<A)export\n$(\nnext)\nA\n`\n", "$(\n", "$( # note\n", "valid"],
+    [": `(cat <<A)command\n\\`\nnext\\`\nA\n`\n", "next", "", "valid"],
+    [
+      ": `cat <<A <<B)probe\nA\n\\`printf X)ignored\\`$(later)\nB\n`\n",
+      "X)ignored",
+      "X (ignored",
+      "valid",
+    ],
+  ]) {
+    const byte = source.indexOf(removed);
+    const initial = writeSource("retained-edit", source);
+    const edit = { byte, deleteBytes: removed.length, insert: inserted };
+    const repair = { byte, deleteBytes: inserted.length, insert: removed };
+    assertIncrementalEqualsFresh(initial, initial, source, edit, repair);
+    const final =
+      source.slice(0, byte) + inserted + source.slice(byte + removed.length);
+    const finalSource = writeSource("retained-edited", final);
+    if (mode === "valid") {
+      assertIncrementalEqualsFresh(initial, finalSource, source, edit);
+    } else {
+      assert.equal(
+        runParse({
+          source: initial,
+          edits: [edit],
+          expectedSource: finalSource,
+          mode: "recovery",
+        }).recovery,
+        true,
+        source,
+      );
+    }
+  }
+});
+
+test("retained command classes give intervening and trailing newlines their ordinary owners", () => {
+  const backquote = (body) =>
+    `\`${body.replaceAll("\\", "\\\\").replaceAll("`", "\\`")}\``;
+  for (const kind of ["command", "backquote"]) {
+    for (const word of ["probe", "v=X", "export", "command"]) {
+      for (const layout of [
+        "\n",
+        "\n\n",
+        " # note\n",
+        "\n# note\n",
+        "\n \n",
+        " \\\n\n",
+        "\n\\\n ",
+      ]) {
+        for (const [tail, names] of [
+          ["", []],
+          ["next", ["next"]],
+          ["next\nlater", ["next", "later"]],
+          ["cat <<C\ninner\nC\nnext", ["cat", "next"]],
+        ]) {
+          const body = layout + tail;
+          const substitution =
+            kind === "command" ? `$(${body})` : backquote(body);
+          const source = `: ${backquote(`(cat <<A)${word}\n${substitution}\nA\n`)}\n`;
+          const nodes = sourceNodes(
+            parseValidCst(writeSource("retained-newline-owner", source)),
+            source,
+          );
+          const owner = nodes
+            .filter(({ type }) => type === `${kind}_substitution_body`)
+            .at(-1);
+          assert.ok(owner, source);
+          const local = nodes.filter(
+            ({ depth, start, end }) =>
+              depth > owner.depth && start >= owner.start && end <= owner.end,
+          );
+          const commands = local.find(
+            ({ type, depth }) =>
+              type === "complete_commands" && depth === owner.depth + 2,
+          );
+          assert.equal(Boolean(commands), names.length > 0, source);
+          assert.deepEqual(
+            local
+              .filter(({ type }) => type === "cmd_name")
+              .map(({ text }) => text),
+            names,
+            source,
+          );
+          if (commands) {
+            const first = local.find(
+              ({ depth }) => depth === commands.depth + 2,
+            );
+            assert.equal(first?.type, "newline_list", source);
+            assert.equal(first?.field, "separator", source);
+          } else {
+            assert.ok(
+              local.some(
+                ({ type, depth }) =>
+                  type === "linebreak" && depth === owner.depth + 2,
+              ),
+              source,
+            );
+          }
+          assert.ok(
+            local.every(({ start, end }) => end > start),
+            source,
+          );
+        }
+      }
+    }
+  }
+});

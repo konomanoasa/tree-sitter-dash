@@ -19,7 +19,7 @@
   ],
   "metadata": {
     "version": "0.11.0",
-    "description": "Tree-sitter grammar for Dash.",
+    "description": "Tree-sitter grammar for dash.",
     "license": "MIT",
     "links": {
       "repository": "https://github.com/konomanoasa/tree-sitter-dash"

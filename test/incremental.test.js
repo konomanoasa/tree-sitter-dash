@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import Parser from "tree-sitter";
 import language from "tree-sitter-dash";
+import { sourceNodes } from "./support/cst.js";
 import {
   applyEdits,
   assertIncrementalEqualsFresh,
+  createParser,
+  parseValidCst,
   runParse,
   writeSource,
 } from "./support/parser.js";
@@ -280,8 +282,7 @@ for (const { prefix, command, suffix, ownsBoundary } of [
   for (const removed of ["\\\n", "\0"]) {
     const source = `${prefix}${command}${removed}${suffix}\n`;
     test(`resuming ${JSON.stringify(source)} preserves the last command range`, () => {
-      const parser = new Parser();
-      parser.setLanguage(language);
+      const parser = createParser(language);
       const end = prefix.length + command.length;
       const listEnd = end + removed.length;
       const fresh = parser.parse(source);
@@ -306,6 +307,426 @@ for (const { prefix, command, suffix, ownsBoundary } of [
         assert.equal(commands.type, "complete_commands", stage);
         assert.equal(commands.endIndex, listEnd, stage);
       }
+    });
+  }
+}
+
+test("colon-brace edits preserve boundaries and repair to the fresh CST", () => {
+  for (const [source, removed, inserted, mode] of [
+    [`: \${a:-word}tail\n`, ":-", ":}", "valid"],
+    [`: \${a:}word}tail\n`, ":}", ":-", "valid"],
+    [`: "\${a:}word}tail"\n`, ":}", ":+", "valid"],
+    [`: \${a:}word}tail\n`, ":}", ":\\\n}", "valid"],
+    [`: \${a:\0}word}tail\n`, "}word", "-word", "valid"],
+    [`: \${a:\\\0\n}word}tail\n`, "}word", "-word", "valid"],
+    [`: \${a:}word}tail\n`, "a", "01", "valid"],
+    [`: \${a:}word}tail\n`, "a", "#", "recovery"],
+    [`: \${a:}word}tail\n`, "a", "#a", "recovery"],
+    [`: \${a:}word}tail\n`, ":}", ":", "recovery"],
+    [`: \${a:}word}tail\n`, "word}", "word", "recovery"],
+    [`: \${a:}word}tail\n`, "word", `\${b:}x}`, "valid"],
+    [`: \${outer:-\${a:}word}tail}\n`, ":}word", ":-word", "valid"],
+    [`v=\${a:-word}\n`, ":-", ":}", "valid"],
+    [`: $((1+\${a:-2}))\n`, ":-", ":}", "valid"],
+    [`: $((@ \${a:})} ))\n`, ")}", "\\)}", "valid"],
+    [`: $(printf '%s' \${a:})})\n`, ":}", ":-", "valid"],
+    [`: \`printf '%s' \${a:})}\`\n`, ":}", ":-", "valid"],
+    [`cat <<E\n\${a:}word}tail\nE\n`, ":}", ":-", "valid"],
+    [`cat <<E\n\${a:}word}tail\nE\n`, ":}", ":", "recovery"],
+  ]) {
+    const byte = source.indexOf(removed);
+    assert.notEqual(byte, -1);
+    const edit = { byte, deleteBytes: removed.length, insert: inserted };
+    const repair = { byte, deleteBytes: inserted.length, insert: removed };
+    const initial = writeSource("colon-brace-edit", source);
+    const changed = writeSource(
+      "colon-brace-edited",
+      applyEdits(source, [edit]),
+    );
+    if (mode === "valid") {
+      assertIncrementalEqualsFresh(initial, changed, source, edit);
+    } else {
+      assert.equal(runParse({ source: changed, mode }).recovery, true, source);
+      assert.equal(
+        runParse({
+          source: initial,
+          edits: [edit],
+          expectedSource: changed,
+          mode,
+        }).recovery,
+        true,
+        source,
+      );
+    }
+    assertIncrementalEqualsFresh(initial, initial, source, edit, repair);
+  }
+});
+
+for (const [name, escapeText, extra] of [
+  ["hexadecimal two-digit limit", "\\x41", "2"],
+  ["octal three-digit limit", "\\123", "4"],
+  ["short Unicode four-digit limit", "\\u0041", "2"],
+  ["long Unicode eight-digit limit", "\\U00000041", "2"],
+]) {
+  for (const [context, prefix, suffix, spelling] of [
+    ["ordinary", ": $'", "'\n", escapeText],
+    ["backquote", ": `: $'", "'`\n", `\\${escapeText}`],
+  ]) {
+    test(`${context} ${name}: inserting and removing a digit preserves the escape boundary`, () => {
+      const initialText = `${prefix}${spelling}g${suffix}`;
+      const finalText = `${prefix}${spelling}${extra}g${suffix}`;
+      const initial = writeSource(`${name}-before`, initialText);
+      const final = writeSource(`${name}-after`, finalText);
+      const byte = Buffer.byteLength(prefix + spelling);
+      const edit = { byte, deleteBytes: 0, insert: extra };
+      const restore = { byte, deleteBytes: 1, insert: "" };
+      for (const [file, text, tail] of [
+        [initial, initialText, "g"],
+        [final, finalText, `${extra}g`],
+      ]) {
+        const nodes = sourceNodes(parseValidCst(file), text);
+        assert.deepEqual(
+          nodes
+            .filter(({ type }) => type === "dollar_single_quote_escape")
+            .map(({ text, start, end }) => [text, start, end]),
+          [[spelling, Buffer.byteLength(prefix), byte]],
+        );
+        assert.deepEqual(
+          nodes
+            .filter(({ type }) => type === "dollar_single_quote_text")
+            .map(({ text }) => text),
+          [tail],
+        );
+      }
+      assertIncrementalEqualsFresh(initial, final, name, edit);
+      assertIncrementalEqualsFresh(final, initial, name, restore);
+      assertIncrementalEqualsFresh(initial, initial, name, edit, restore);
+    });
+  }
+}
+
+for (const { name, source, remove, insert, counts } of [
+  {
+    name: "quoted command spelling enables declaration assignments",
+    source: '"exporx" X=~\n',
+    remove: 'x"',
+    insert: 't"',
+    counts: [
+      ["assignment_value", 0, 1],
+      ["tilde_expansion", 0, 1],
+    ],
+  },
+  {
+    name: "quoting the tilde removes expansion classification",
+    source: ": ~root/tail\n",
+    remove: "~",
+    insert: '"~"',
+    counts: [["tilde_expansion", 1, 0]],
+  },
+  {
+    name: "a quoted wildcard becomes active after quote removal",
+    source: ": '*'\n",
+    remove: "'*'",
+    insert: "*",
+    counts: [
+      ["pattern_star_source", 0, 1],
+      ["single_quoted", 1, 0],
+    ],
+  },
+  {
+    name: "an empty quote after the username makes the whole tilde prefix literal",
+    source: "echo ~root/home\n",
+    remove: "/",
+    insert: '""/',
+    counts: [
+      ["tilde_expansion", 1, 0],
+      ["double_quoted", 0, 1],
+    ],
+  },
+  {
+    name: "a parameter in a username restores the enclosing assignment bracket",
+    source: "x=[a:~user]:~other\n",
+    remove: "user",
+    insert: "$user",
+    counts: [
+      ["tilde_expansion", 2, 1],
+      ["pattern_bracket_source", 0, 1],
+    ],
+  },
+  {
+    name: "a path separator splits a bracket and exposes its wildcard",
+    source: "echo [a*]\n",
+    remove: "a*",
+    insert: "a/*",
+    counts: [
+      ["pattern_bracket_source", 1, 0],
+      ["pattern_star_source", 0, 1],
+    ],
+  },
+  {
+    name: "moving an argument into a redirect preserves its complete set",
+    source: "echo [a/b] [c/d]\n",
+    remove: "echo ",
+    insert: "echo >",
+    counts: [["pattern_bracket_source", 0, 1]],
+  },
+  {
+    name: "a closing bracket changes literal source into a pattern",
+    source: ": [ab\n",
+    remove: "ab",
+    insert: "ab]",
+    counts: [["pattern_bracket_source", 0, 1]],
+  },
+  {
+    name: "a command separator resets declaration argument context",
+    source: "export x=~ y=~\n",
+    remove: " y=",
+    insert: "; printf y=",
+    counts: [
+      ["assignment_value", 2, 1],
+      ["tilde_expansion", 2, 1],
+    ],
+  },
+  {
+    name: "an assignment colon opens a second tilde prefix",
+    source: "x=~root/path\n",
+    remove: "/path",
+    insert: ":~user",
+    counts: [["tilde_expansion", 1, 2]],
+  },
+  {
+    name: "the outer operator controls nested assignment colons",
+    source: `export x=\${v:-\${w:+~:~}}:~\n`,
+    remove: ":-",
+    insert: ":=",
+    counts: [["tilde_expansion", 3, 2]],
+  },
+  {
+    name: "escaping an operand colon restores a complete bracket expression",
+    source: `x=\${v:-[a:~/]}\n`,
+    remove: "a:",
+    insert: "a\\:",
+    counts: [
+      ["tilde_expansion", 1, 0],
+      ["pattern_bracket_source", 0, 1],
+    ],
+  },
+  {
+    name: "declaration arguments inherit assignment tildes across line continuations",
+    source: `echo x=\${v:-a:\\\n~}\n`,
+    remove: "echo",
+    insert: "export",
+    counts: [["tilde_expansion", 0, 1]],
+  },
+]) {
+  test(`${name}: edits and restoration preserve word classification`, () => {
+    const offset = source.indexOf(remove);
+    assert.notEqual(offset, -1);
+    const finalText =
+      source.slice(0, offset) + insert + source.slice(offset + remove.length);
+    const initial = writeSource(`${name}-before`, source);
+    const final = writeSource(`${name}-after`, finalText);
+    for (const [file, text, index] of [
+      [initial, source, 1],
+      [final, finalText, 2],
+    ]) {
+      const nodes = sourceNodes(parseValidCst(file), text);
+      for (const [type, before, after] of counts) {
+        assert.equal(
+          nodes.filter((node) => node.type === type).length,
+          index === 1 ? before : after,
+          `${name}: ${type}`,
+        );
+      }
+    }
+    const byte = Buffer.byteLength(source.slice(0, offset));
+    const edit = {
+      byte,
+      deleteBytes: Buffer.byteLength(remove),
+      insert,
+    };
+    const restore = {
+      byte,
+      deleteBytes: Buffer.byteLength(insert),
+      insert: remove,
+    };
+    assertIncrementalEqualsFresh(initial, final, name, edit);
+    assertIncrementalEqualsFresh(final, initial, name, restore);
+    assertIncrementalEqualsFresh(initial, initial, name, edit, restore);
+  });
+}
+
+function assertClassificationEdit(name, source, edit, counts) {
+  const finalText = applyEdits(source, [edit]).toString();
+  const initial = writeSource(`${name}-initial`, source);
+  const final = writeSource(`${name}-final`, finalText);
+  for (const [file, text, changed] of [
+    [initial, source, false],
+    [final, finalText, true],
+  ]) {
+    const nodes = sourceNodes(parseValidCst(file), text);
+    for (const [type, before, after] of counts) {
+      assert.equal(
+        nodes.filter((node) => node.type === type).length,
+        changed ? after : before,
+        `${name}: ${changed ? "edited" : "initial"} ${type}`,
+      );
+    }
+  }
+  const restore = {
+    byte: edit.byte,
+    deleteBytes: Buffer.byteLength(edit.insert),
+    insert: Buffer.from(source)
+      .subarray(edit.byte, edit.byte + edit.deleteBytes)
+      .toString(),
+  };
+  assertIncrementalEqualsFresh(initial, final, `${name}: edit`, edit);
+  assertIncrementalEqualsFresh(final, initial, `${name}: restore`, restore);
+  assertIncrementalEqualsFresh(
+    initial,
+    initial,
+    `${name}: roundtrip`,
+    edit,
+    restore,
+  );
+}
+
+for (const { name, pattern, edit, counts } of [
+  {
+    name: "trailing hyphen gains a range endpoint",
+    pattern: "[a-]",
+    edit: { byte: 3, deleteBytes: 0, insert: "z" },
+    counts: [["pattern_bracket_range_operator_source", 0, 1]],
+  },
+  {
+    name: "range endpoint becomes a literal hyphen",
+    pattern: "[a-z]",
+    edit: { byte: 3, deleteBytes: 1, insert: "-" },
+    counts: [["pattern_bracket_range_operator_source", 1, 1]],
+  },
+  {
+    name: "negation disappears after inserting a first member",
+    pattern: "[!a]",
+    edit: { byte: 1, deleteBytes: 0, insert: "b" },
+    counts: [["pattern_bracket_negation_source", 1, 0]],
+  },
+  {
+    name: "changing a class name moves the closing bracket",
+    pattern: "[[:alpha:]]",
+    edit: { byte: 3, deleteBytes: 5, insert: "word" },
+    counts: [["pattern_character_class_source", 1, 0]],
+  },
+  {
+    name: "character class becomes ordinary bracket punctuation",
+    pattern: "[[:alpha:]]",
+    edit: { byte: 2, deleteBytes: 7, insert: ".alpha." },
+    counts: [["pattern_character_class_source", 1, 0]],
+  },
+  {
+    name: "removing a class delimiter preserves the outer bracket",
+    pattern: "[[:alpha:]]",
+    edit: { byte: 8, deleteBytes: 1, insert: "" },
+    counts: [
+      ["pattern_character_class_source", 1, 0],
+      ["pattern_bracket_source", 1, 1],
+    ],
+  },
+  {
+    name: "an unclosed bracket keeps a following wildcard active",
+    pattern: "[ab*",
+    edit: { byte: 4, deleteBytes: 0, insert: "]" },
+    counts: [
+      ["pattern_bracket_source", 0, 1],
+      ["pattern_star_source", 1, 0],
+    ],
+  },
+]) {
+  for (const [context, prefix, suffix] of [
+    ["argument", "printf ", "\n"],
+    ["case", "case x in ", ") :;; esac\n"],
+    ["quoted parameter pattern", ': "${v#', '}"\n'],
+  ]) {
+    test(`${context}: ${name} after editing and restoration`, () => {
+      assertClassificationEdit(
+        `${context}: ${name}`,
+        prefix + pattern + suffix,
+        { ...edit, byte: Buffer.byteLength(prefix) + edit.byte },
+        counts,
+      );
+    });
+  }
+}
+
+for (const { name, expression, edit, counts } of [
+  {
+    name: "parameter bytes complete a hexadecimal literal",
+    expression: `0x\${digits}`,
+    edit: { byte: 2, deleteBytes: 9, insert: "F" },
+    counts: [
+      ["arithmetic_source", 1, 0],
+      ["arithmetic_number", 0, 1],
+    ],
+  },
+  {
+    name: "removing parentheses from an assignment target makes it a variable",
+    expression: "((x))+=2",
+    edit: { byte: 0, deleteBytes: 5, insert: "x" },
+    counts: [
+      ["arithmetic_source", 1, 0],
+      ["arithmetic_assignment_expression", 0, 1],
+      ["parenthesized_arithmetic_source", 2, 0],
+    ],
+  },
+  {
+    name: "a numeric assignment target becomes a variable",
+    expression: "1=2",
+    edit: { byte: 0, deleteBytes: 1, insert: "x" },
+    counts: [
+      ["arithmetic_source", 1, 0],
+      ["arithmetic_assignment_expression", 0, 1],
+    ],
+  },
+  {
+    name: "a missing binary operand is completed",
+    expression: "1+",
+    edit: { byte: 2, deleteBytes: 0, insert: "2" },
+    counts: [
+      ["arithmetic_source", 1, 0],
+      ["arithmetic_binary_expression", 0, 1],
+    ],
+  },
+  {
+    name: "quotes change a structured sum into arithmetic source",
+    expression: "1+2",
+    edit: { byte: 2, deleteBytes: 1, insert: '"2"' },
+    counts: [
+      ["arithmetic_source", 0, 1],
+      ["arithmetic_binary_expression", 1, 0],
+    ],
+  },
+  {
+    name: "a vertical tab invalidates arithmetic layout",
+    expression: "1 +2",
+    edit: { byte: 1, deleteBytes: 1, insert: "\v" },
+    counts: [
+      ["arithmetic_source", 0, 1],
+      ["arithmetic_binary_expression", 1, 0],
+    ],
+  },
+]) {
+  for (const [context, prefix, suffix] of [
+    ["ordinary arithmetic", "echo $((", "))\n"],
+    ["quoted arithmetic", 'echo "$((', '))"\n'],
+    ["parameter operand arithmetic", 'echo "${v:-$((', '))}"\n'],
+    ["here-document arithmetic", "cat <<E\n$((", "))\nE\n"],
+  ]) {
+    test(`${context}: ${name} after editing and restoration`, () => {
+      assertClassificationEdit(
+        `${context}: ${name}`,
+        prefix + expression + suffix,
+        { ...edit, byte: Buffer.byteLength(prefix) + edit.byte },
+        counts,
+      );
     });
   }
 }

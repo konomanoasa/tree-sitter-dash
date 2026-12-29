@@ -11,7 +11,7 @@ enum ArithmeticValidation {
   ARITHMETIC_VALIDATION_RESOURCE_FAILURE,
 };
 
-static bool arithmetic_whitespace(int32_t character) {
+static inline bool arithmetic_whitespace(int32_t character) {
   return character == ' ' || character == '\t' || character == '\n';
 }
 
@@ -19,7 +19,7 @@ static bool is_decimal_digit(int32_t character) {
   return character >= '0' && character <= '9';
 }
 
-static bool is_hexadecimal_digit(int32_t character) {
+static inline bool is_hexadecimal_digit(int32_t character) {
   return is_decimal_digit(character) ||
     (character >= 'A' && character <= 'F') ||
     (character >= 'a' && character <= 'f');
@@ -31,7 +31,7 @@ static bool is_name_start_character(int32_t character) {
     character == '_';
 }
 
-static bool is_name_character(int32_t character) {
+static inline bool is_name_character(int32_t character) {
   return is_name_start_character(character) || is_decimal_digit(character);
 }
 

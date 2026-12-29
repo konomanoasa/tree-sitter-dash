@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { after, before } from "node:test";
-import { createTreeSitter, grammars, root } from "../../scripts/tree-sitter.js";
+import Parser from "tree-sitter";
+import { buildParser, createTreeSitter } from "../../scripts/tree-sitter.js";
 import {
   assertCstOutputsEqual,
   assertCstSourceContract,
@@ -13,36 +14,13 @@ import {
   sourcePoint,
 } from "./cst.js";
 
-const grammarName = grammars[0].name;
+export function createParser(language) {
+  const parser = new Parser();
+  parser.setLanguage(language);
+  return parser;
+}
 
-const parseTimeoutMicros = 10_000_000;
-const parserProcessTimeoutMs = 60_000;
-
-let runtimeDirectory;
-let treeSitter;
-let parserLibrary;
-let sourceSequence = 0;
-
-before(() => {
-  treeSitter = createTreeSitter();
-  runtimeDirectory = treeSitter.directory;
-  parserLibrary = path.join(
-    runtimeDirectory,
-    process.platform === "win32" ? "parser.dll" : "parser",
-  );
-  runParserCommand([
-    "build",
-    "--output",
-    parserLibrary,
-    path.join(root, grammars[0].path),
-  ]);
-});
-
-after(() => {
-  treeSitter?.close();
-});
-
-function applyEdits(source, edits) {
+export function applyEdits(source, edits) {
   let bytes = Buffer.from(source);
   for (const edit of edits) {
     const { byte, deleteBytes, insert } = edit;
@@ -73,52 +51,57 @@ function formatEdit({ byte, deleteBytes, insert }) {
   return `${byte} ${deleteBytes} ${insert}`;
 }
 
-function runParserCommand(arguments_, allowedStatuses = [0]) {
-  const result = treeSitter.run(arguments_, {
-    timeout: parserProcessTimeoutMs,
+let runner;
+let library;
+
+before(() => {
+  runner = createTreeSitter();
+  library = buildParser(runner);
+});
+after(() => runner?.close());
+
+const commandTimeoutMs = 60_000;
+
+function runParserCommand(args) {
+  const result = runner.run(args, {
+    timeout: commandTimeoutMs,
   });
   assert.ifError(result.error);
+  assert.equal(result.signal, null);
   assert.ok(
-    allowedStatuses.includes(result.status),
-    result.stdout + result.stderr,
+    result.status === 0 || result.status === 1,
+    (result.stdout ?? "") + result.stderr,
   );
   return result;
 }
 
-function writeSource(name, contents) {
+let sourceSequence = 0;
+
+export function writeSource(name, contents) {
   sourceSequence += 1;
-  const sourcePath = path.join(
-    runtimeDirectory,
+  const sourcePath = join(
+    runner.directory,
     `${sourceSequence}-${name.replace(/[^A-Za-z0-9_.-]/g, "-")}.sh`,
   );
-  fs.writeFileSync(sourcePath, contents);
+  writeFileSync(sourcePath, contents);
   return sourcePath;
 }
 
-function runParse(options) {
+const parseTimeoutMicros = 10_000_000;
+
+export function runParse(options) {
   const {
     source,
-    description = path.basename(source),
+    description = basename(source),
     edits = [],
     mode = "valid",
     expectedSource = source,
   } = options;
-  const arguments_ = [
-    "parse",
-    "--lib-path",
-    parserLibrary,
-    "--lang-name",
-    grammarName,
-    "--cst",
-    "--timeout",
-    String(parseTimeoutMicros),
-  ];
-  if (edits.length > 0) {
-    arguments_.push("--edits", ...edits.map(formatEdit));
-  }
-  arguments_.push("--", source);
-
-  const result = runParserCommand(arguments_, [0, 1]);
+  const args = ["parse", "--lib-path", library, "--lang-name", "dash"];
+  args.push("--cst", "--timeout", String(parseTimeoutMicros));
+  if (edits.length > 0) args.push("--edits", ...edits.map(formatEdit));
+  args.push("--", source);
+  const result = runParserCommand(args);
   const output = result.stdout;
   const entries = parseCst(output);
   assert.notEqual(entries.length, 0, `${description}: parser produced no CST`);
@@ -150,9 +133,14 @@ function runParse(options) {
     assert.equal(mode, "recovery", `${description}: unknown parse mode`);
   }
 
-  const expectedBytes = fs.readFileSync(expectedSource);
+  const expectedBytes = readFileSync(expectedSource);
   const expectedEnd = sourcePoint(expectedBytes, expectedBytes.length);
   const actualEnd = entries[0].range.split("-")[1];
+  assert.notEqual(
+    actualEnd,
+    undefined,
+    `${description}: parser root range is unreadable`,
+  );
   assert.equal(
     actualEnd,
     expectedEnd,
@@ -162,40 +150,46 @@ function runParse(options) {
   return { output, status: result.status, recovery };
 }
 
-function parseValidCst(source, description = path.basename(source)) {
+export function parseValidCst(source, description = basename(source)) {
   return runParse({ description, source }).output;
 }
 
-function assertRepeatedColdParse(mode, source, name) {
+export function assertRepeatedColdParse(mode, source, name, options = {}) {
   const first = runParse({
     description: `${name} first cold parse`,
     mode,
     source,
+    ...options,
   });
   const second = runParse({
     description: `${name} second cold parse`,
     mode,
     source,
+    ...options,
   });
   assertFreshOutputsEqual(name, first, second);
 }
 
-function assertIncrementalEqualsFresh(
-  initialSource,
-  finalSource,
-  name,
-  ...edits
-) {
+function assertEditHistory(initialSource, finalSource, name, edits) {
   assert.ok(
     edits.length > 0,
     `${name}: incremental parse requires an edit history`,
   );
   assert.ok(
-    applyEdits(fs.readFileSync(initialSource), edits).equals(
-      fs.readFileSync(finalSource),
+    applyEdits(readFileSync(initialSource), edits).equals(
+      readFileSync(finalSource),
     ),
     `${name}: edit sequence does not produce the final source`,
   );
+}
+
+export function assertIncrementalEqualsFresh(
+  initialSource,
+  finalSource,
+  name,
+  ...edits
+) {
+  assertEditHistory(initialSource, finalSource, name, edits);
   const incremental = runParse({
     description: `${name} incremental`,
     edits,
@@ -209,14 +203,3 @@ function assertIncrementalEqualsFresh(
     fresh,
   );
 }
-
-export {
-  applyEdits,
-  assertIncrementalEqualsFresh,
-  assertRepeatedColdParse,
-  parserLibrary,
-  parseValidCst,
-  runParse,
-  runParserCommand,
-  writeSource,
-};

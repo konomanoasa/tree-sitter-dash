@@ -1,7 +1,7 @@
 {
   "name": "tree-sitter-dash",
   "version": "0.11.0",
-  "description": "Tree-sitter grammar for Dash.",
+  "description": "Tree-sitter grammar for dash.",
   "license": "MIT",
   "repository": "git+https://github.com/konomanoasa/tree-sitter-dash.git",
   "type": "module",
@@ -20,7 +20,6 @@
     "binding.gyp",
     "bindings/c/*.pc.in",
     "bindings/c/tree_sitter/*.h",
-    "bindings/go/*.c",
     "bindings/go/*.go",
     "bindings/node/*.cc",
     "bindings/node/*.js",
@@ -36,6 +35,7 @@
     "grammar.js",
     "pyproject.toml",
     "queries/*.scm",
+    "scripts/generate.js",
     "scripts/tree-sitter.js",
     "setup.py",
     "src/*.c",
@@ -58,7 +58,7 @@
     "format": "biome format --write .",
     "generate": "npm run tree-sitter -- generate-all",
     "install": "node-gyp-build",
-    "test": "npm run tree-sitter -- test-corpus --rebuild && node-gyp build && node --test --test-concurrency=1 test/build.test.js test/cst.test.js test/here-document.test.js test/highlight.test.js test/incremental.test.js test/node/bindings.test.js test/parser.test.js test/recovery.test.js test/word.test.js && node scripts/check-c.js --test",
+    "test": "npm run tree-sitter -- test-corpus --rebuild && node-gyp build && node --test --test-concurrency=1 test/build.test.js test/cst.test.js test/grammar.test.js test/here-document.test.js test/highlight.test.js test/incremental.test.js test/input.test.js test/limits.test.js test/node/bindings.test.js test/recovery.test.js && node scripts/check-c.js --test",
     "test:fuzz": "npm run tree-sitter -- fuzz-all --iterations 100 --edits 5",
     "test:performance": "node --test test/performance.test.js",
     "test:sanitize": "node scripts/check-c.js --sanitize",
@@ -72,7 +72,7 @@
     "tree-sitter": "0.25.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@types/node": "26.6.12",
     "node-gyp": "13.2.0",
     "tree-sitter-cli": "0.27.3",

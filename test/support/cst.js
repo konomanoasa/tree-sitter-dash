@@ -1,6 +1,113 @@
 import assert from "node:assert/strict";
 
+function lineOffsets(bytes) {
+  const offsets = [0];
+  const newlineByte = 0x0a;
+  for (const [index, byte] of bytes.entries()) {
+    if (byte === newlineByte) offsets.push(index + 1);
+  }
+  return offsets;
+}
+
+function* cstRows(output) {
+  for (const line of output.split("\n")) {
+    const match = /^([0-9]+:[0-9]+) +- +([0-9]+:[0-9]+)( +)([^\n]*)$/.exec(
+      line,
+    );
+    if (!match) continue;
+    const [, start, end, padding, label] = match;
+    const recovery = label.startsWith("•");
+    const content = recovery ? label.slice(1) : label;
+    if (content.startsWith("`")) continue;
+    const width = line.indexOf("-") - 1;
+    const depth =
+      padding.length - Math.max(0, width - end.length) + Number(recovery);
+    yield { start, end, depth, content, line, recovery };
+  }
+}
+
+export function parseCst(output) {
+  const entries = [];
+  for (const { content, depth, line, start, end, recovery } of cstRows(
+    output,
+  )) {
+    entries.push({ content, depth, line, range: `${start}-${end}`, recovery });
+  }
+  return entries;
+}
+
+export function nodeIdentity(entry) {
+  const field = entry.content.match(/^([a-z_]+): /)?.[1];
+  let type =
+    field === undefined ? entry.content : entry.content.slice(field.length + 2);
+  if (!type.startsWith('"')) type = type.replace(/[ ]+`[^\n]*$/, "");
+  if (type.startsWith("•"))
+    return { field, type: type.slice(1), recovery: true };
+  return { field, type, recovery: entry.recovery };
+}
+
+function pointOffset(bytes, offsets, point) {
+  const [row, column] = point.split(":").map(Number);
+  const offset = offsets[row];
+  assert.notEqual(offset, undefined, `point exceeds source: ${point}`);
+  const lineEnd =
+    row + 1 < offsets.length ? offsets[row + 1] - 1 : bytes.length;
+  assert.ok(column <= lineEnd - offset, `column exceeds source: ${point}`);
+  return offset + column;
+}
+
+export function sourceNodes(output, source) {
+  const bytes = Buffer.isBuffer(source) ? source : Buffer.from(source);
+  const offsets = lineOffsets(bytes);
+  const entries = parseCst(output);
+  return entries.map((entry) => {
+    const [start, end] = entry.range
+      .split("-")
+      .map((point) => pointOffset(bytes, offsets, point));
+    assert.ok(end >= start, `reversed source range: ${entry.range}`);
+    return {
+      ...entry,
+      ...nodeIdentity(entry),
+      start,
+      end,
+      text: bytes.subarray(start, end).toString(),
+    };
+  });
+}
+
+export function sourcePoint(source, byte) {
+  const prefix = Buffer.from(source).subarray(0, byte);
+  let row = 0;
+  for (const value of prefix) if (value === 10) row += 1;
+  return `${row}:${prefix.length - prefix.lastIndexOf(10) - 1}`;
+}
+
 const continuationType = "line_continuation";
+
+function projectedCst(output) {
+  const structure = [];
+  const continuations = [];
+  const entries = parseCst(output);
+  const rootDepth = entries[0]?.depth;
+  for (const entry of entries) {
+    const { field, type, recovery } = nodeIdentity(entry);
+    if (type === continuationType) continuations.push(entry.range);
+    else
+      structure.push([
+        entry.depth - rootDepth,
+        field ?? null,
+        type,
+        recovery,
+        entry.range,
+      ]);
+  }
+  assert.notEqual(structure.length, 0, "CST projection is empty");
+  return { structure, continuations };
+}
+
+export function cstFingerprint(output) {
+  return JSON.stringify(projectedCst(output));
+}
 
 const lexicalTypes = new Set([
   "and_if",
@@ -51,110 +158,25 @@ const lexicalTypes = new Set([
   "special_parameter",
   "variable_name",
 ]);
+const allowedChildren = new Map([
+  ["dollar_single_quote_escape", ["escape_introducer", "escape_argument"]],
+  ["arithmetic_number", ["base_prefix", "number_digits"]],
+]);
 
-function parseCst(output) {
-  const entries = [];
-  for (const line of output.split("\n")) {
-    const match = line.match(
-      /^([0-9]+:[0-9]+)[ ]+-[ ]+([0-9]+:[0-9]+)([ ]+)([^\n]*)$/,
-    );
-    if (match === null) continue;
-    let content = match[4];
-    const rangeWidth = line.indexOf("-") - 1;
-    let depth = match[3].length - Math.max(0, rangeWidth - match[2].length);
-    const recovery = content.startsWith("•");
-    if (recovery) {
-      content = content.slice(1);
-      depth += 1;
-    }
-    if (content.startsWith("`")) continue;
-    entries.push({
-      content,
-      depth,
-      line,
-      range: `${match[1]}-${match[2]}`,
-      recovery,
-    });
-  }
-  return entries;
-}
-
-function nodeIdentity(entry) {
-  const field = entry.content.match(/^([a-z_]+): /)?.[1];
-  let type =
-    field === undefined ? entry.content : entry.content.slice(field.length + 2);
-  if (!type.startsWith('"')) type = type.replace(/[ ]+`[^\n]*$/, "");
-  return { field, type, recovery: entry.recovery };
-}
-
-function isContinuation(entry) {
-  return nodeIdentity(entry).type === continuationType;
-}
-
-function projectedCst(output) {
-  const structure = [];
-  const continuations = [];
-  const entries = parseCst(output);
-  const rootDepth = entries[0]?.depth;
-  for (const entry of entries) {
-    if (isContinuation(entry)) {
-      continuations.push(entry.range);
-    } else {
-      const { field, type, recovery } = nodeIdentity(entry);
-      structure.push([
-        entry.depth - rootDepth,
-        field ?? null,
-        type,
-        recovery,
-        entry.range,
-      ]);
-    }
-  }
-  assert.notEqual(structure.length, 0, "CST projection is empty");
-  return { structure, continuations };
-}
-
-function cstFingerprint(output) {
-  return JSON.stringify(projectedCst(output));
-}
-
-function lineOffsets(bytes) {
-  const offsets = [0];
-  for (const [index, byte] of bytes.entries()) {
-    if (byte === 10) offsets.push(index + 1);
-  }
-  return offsets;
-}
-
-function pointOffset(bytes, offsets, point) {
-  const [row, column] = point.split(":").map(Number);
-  const offset = offsets[row];
-  assert.notEqual(offset, undefined, `point exceeds source: ${point}`);
-  const lineEnd =
-    row + 1 < offsets.length ? offsets[row + 1] - 1 : bytes.length;
-  assert.ok(column <= lineEnd - offset, `column exceeds source: ${point}`);
-  return offset + column;
-}
-
-function assertCstSourceContract(output, source) {
+export function assertCstSourceContract(output, source) {
   const bytes = Buffer.from(source);
-  const offsets = lineOffsets(bytes);
-  const entries = parseCst(output);
+  const entries = sourceNodes(output, bytes);
   const ancestors = [];
   const removedNewlines = new Set();
   let previousContinuation = -1;
   for (const entry of entries) {
-    const { type } = nodeIdentity(entry);
-    const [start, end] = entry.range
-      .split("-")
-      .map((point) => pointOffset(bytes, offsets, point));
-    assert.ok(end >= start, `reversed source range: ${entry.range}`);
-    if (type.startsWith('"') && !isContinuation(entry)) {
+    const { type, start, end } = entry;
+    if (type.startsWith('"')) {
       const spelling = JSON.parse(type.replaceAll("\\`", "`"));
       const text = bytes.subarray(start, end).toString();
       assert.equal(text, spelling, `anonymous source differs: ${entry.line}`);
     }
-    while (ancestors.at(-1)?.entry.depth >= entry.depth) ancestors.pop();
+    while (ancestors.at(-1)?.depth >= entry.depth) ancestors.pop();
     const parent = ancestors.at(-1);
     if (parent !== undefined) {
       assert.ok(
@@ -162,23 +184,14 @@ function assertCstSourceContract(output, source) {
         `child exceeds parent: ${entry.line}`,
       );
       assert.ok(
-        !isContinuation(parent.entry),
+        parent.type !== continuationType,
         `continuation has a child: ${entry.line}`,
       );
-      if (parent.type === "dollar_single_quote_escape") {
+      const children = allowedChildren.get(parent.type);
+      if (children) {
         assert.ok(
-          type === continuationType ||
-            type === "escape_introducer" ||
-            type === "escape_argument",
-          `unexpected escape child: ${entry.line}`,
-        );
-      }
-      if (parent.type === "arithmetic_number") {
-        assert.ok(
-          type === continuationType ||
-            type === "base_prefix" ||
-            type === "number_digits",
-          `unexpected arithmetic number child: ${entry.line}`,
+          type === continuationType || children.includes(type),
+          `unexpected ${parent.type} child: ${entry.line}`,
         );
       }
       if (lexicalTypes.has(parent.type) || parent.type.endsWith("_keyword")) {
@@ -189,7 +202,7 @@ function assertCstSourceContract(output, source) {
         );
       }
     }
-    if (isContinuation(entry)) {
+    if (type === continuationType) {
       assert.equal(
         end,
         start + 1,
@@ -201,7 +214,7 @@ function assertCstSourceContract(output, source) {
         `continuation is not a backslash: ${entry.range}`,
       );
       let newline = end;
-      while (bytes[newline] === 0) newline += 1;
+      while (bytes[newline] === 0) newline++;
       assert.equal(
         bytes[newline],
         10,
@@ -214,12 +227,10 @@ function assertCstSourceContract(output, source) {
       previousContinuation = start;
       removedNewlines.add(newline);
     }
-    ancestors.push({ entry, type, start, end });
+    ancestors.push(entry);
   }
   for (const entry of entries) {
-    const [start, end] = entry.range
-      .split("-")
-      .map((point) => pointOffset(bytes, offsets, point));
+    const { start, end } = entry;
     assert.ok(
       !(removedNewlines.has(start) && end === start + 1),
       `removed newline is public: ${entry.line}`,
@@ -227,32 +238,7 @@ function assertCstSourceContract(output, source) {
   }
 }
 
-function sourceNodes(output, source) {
-  const bytes = Buffer.from(source);
-  const offsets = lineOffsets(bytes);
-  return parseCst(output).map((entry) => {
-    const [start, end] = entry.range
-      .split("-")
-      .map((point) => pointOffset(bytes, offsets, point));
-    assert.ok(end >= start, `reversed source range: ${entry.range}`);
-    return {
-      ...entry,
-      ...nodeIdentity(entry),
-      start,
-      end,
-      text: bytes.subarray(start, end).toString(),
-    };
-  });
-}
-
-function sourcePoint(source, byte) {
-  const prefix = Buffer.from(source).subarray(0, byte);
-  let row = 0;
-  for (const value of prefix) if (value === 10) row += 1;
-  return `${row}:${prefix.length - prefix.lastIndexOf(10) - 1}`;
-}
-
-function assertCstOutputsEqual(name, left, right) {
+export function assertCstOutputsEqual(name, left, right) {
   assert.equal(left.status, right.status, `${name}: parse statuses differ`);
   assert.equal(
     cstFingerprint(left.output),
@@ -261,7 +247,7 @@ function assertCstOutputsEqual(name, left, right) {
   );
 }
 
-function assertFreshOutputsEqual(name, left, right) {
+export function assertFreshOutputsEqual(name, left, right) {
   assert.equal(left.status, right.status, `${name}: parse statuses differ`);
   assert.deepEqual(
     parseCst(left.output),
@@ -270,18 +256,6 @@ function assertFreshOutputsEqual(name, left, right) {
   );
 }
 
-function hasRecovery(cst) {
+export function hasRecovery(cst) {
   return parseCst(cst).some((entry) => entry.recovery);
 }
-
-export {
-  assertCstOutputsEqual,
-  assertCstSourceContract,
-  assertFreshOutputsEqual,
-  cstFingerprint,
-  hasRecovery,
-  nodeIdentity,
-  parseCst,
-  sourceNodes,
-  sourcePoint,
-};

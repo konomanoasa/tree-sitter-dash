@@ -119,3 +119,50 @@ export function* editingWorkloads() {
     yield { name: `${name}/repaired`, source: contents, edits: [edit, repair] };
   }
 }
+
+export function* performanceCases(applyEdits) {
+  for (const { name, source, edits } of editingWorkloads()) {
+    yield {
+      name,
+      ordinary: true,
+      inputs: [
+        { fresh: { source }, incremental: { source, edits, statuses: [0, 1] } },
+      ],
+    };
+    if (edits.length === 1) continue;
+    const damaged = applyEdits(source, edits.slice(0, -1));
+    const repair = edits.at(-1);
+    assert.deepEqual(applyEdits(damaged, [repair]), Buffer.from(source));
+    yield {
+      name: `${name} final repair`,
+      ordinary: true,
+      inputs: [
+        {
+          fresh: { source: damaged, statuses: [0, 1] },
+          repair: { source: damaged, edits: [repair] },
+        },
+      ],
+    };
+  }
+  const recoveryBlankCount = 4096;
+  const recoveryWorkloads = [
+    ["comment", "# printf COMMENT"],
+    ["command", "echo AFTER"],
+  ].map(([kind, tail]) => ({
+    name: `recovery blanks before ${kind}`,
+    units: recoveryBlankCount,
+    source: (count) => `)${" ".repeat(count)}${tail}\n`,
+    statuses: [0, 1],
+  }));
+  for (const { name, units, source, statuses } of [
+    ...scalingWorkloads.map((workload) => ({ ...workload, statuses: [0] })),
+    ...recoveryWorkloads,
+  ]) {
+    yield {
+      name,
+      inputs: scaleFactors.map((factor) => ({
+        fresh: { source: source(units * factor), statuses },
+      })),
+    };
+  }
+}
