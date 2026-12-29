@@ -251,7 +251,16 @@ static inline bool logical_fork_with_boundary(
     size_t index = inherited_stage_count; index < snapshot.stage_count;
     index += 1
   ) {
-    if (snapshot.stages[index].has_pending) {
+    const struct SourceStage *stage = &snapshot.stages[index];
+    /* A prefix may have consumed the last local backslash as a literal. */
+    if (
+      stage->has_pending &&
+      (index + 1 != snapshot.stage_count ||
+        stage->kind != SOURCE_REMOVE_CONTINUATIONS ||
+        raw_cut != parent->consumed ||
+        raw_cut == parent->base ||
+        stage->pending.origin.end != (int64_t)(raw_cut - parent->base))
+    ) {
       source_snapshot_clear(&snapshot);
       return false;
     }

@@ -866,6 +866,37 @@ test_logical_backquote_closers_belong_to_the_innermost_active_view(void) {
   }
 }
 
+static void
+test_replacing_a_view_rechecks_the_second_backslash_across_nul(void) {
+  const int32_t input[] = {'\\', '\\', 0, '\n', 'x'};
+  struct SourceNativeMock mock;
+  source_native_init(&mock, input, ARRAY_LENGTH(input));
+  struct NativeInput native = {.lexer = &mock.lexer};
+  struct SourceStage stage = source_stage(SOURCE_REMOVE_CONTINUATIONS);
+  struct SourceSnapshot initial = {.stages = &stage, .stage_count = 1};
+  struct LogicalLexer logical;
+  assert(logical_init(&logical, &native, &initial));
+  assert(logical.lexer.lookahead == '\\');
+  struct LogicalLexer child;
+  assert(!logical_fork(&child, &logical, 1, 0, &stage, 1));
+  logical_clear(&child);
+  logical.lexer.advance(&logical.lexer, false);
+  assert(logical.lexer.lookahead == '\\');
+  assert(logical.consumed == 1);
+
+  assert(logical_replace_view(&logical, 0, &stage, 1));
+  assert(logical.base == 1);
+  assert(logical.lexer.lookahead == 'x');
+  assert(logical.cursor.removal_count == 1);
+  assert(logical.cursor.removals[0].slash == 0);
+  assert(logical.cursor.removals[0].origin.start == 2);
+  logical.lexer.advance(&logical.lexer, false);
+  assert(logical.lexer.eof(&logical.lexer));
+  assert(mock.advances == ARRAY_LENGTH(input));
+  logical_clear(&logical);
+  native_input_clear(&native);
+}
+
 static void test_logical_forks_preserve_ancestor_pending_units(void) {
   const int32_t input[] = {'\\', '\n', 'x'};
   struct SourceNativeMock mock;
@@ -5240,6 +5271,7 @@ int main(void) {
   test_snapshot_capacity_and_invalid_data_are_transactional();
   test_logical_context_changes_reclassify_cached_lookahead();
   test_logical_backquote_closers_belong_to_the_innermost_active_view();
+  test_replacing_a_view_rechecks_the_second_backslash_across_nul();
   test_logical_forks_preserve_ancestor_pending_units();
   test_logical_resume_does_not_repeat_already_emitted_source();
   test_source_reader_failure_releases_owned_memory();

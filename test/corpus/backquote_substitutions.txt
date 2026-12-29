@@ -1861,6 +1861,64 @@ Backquote remainder: a compound command reads its extra word before discarding t
 0:24 - 1:0          "\n"
 
 ==================
+Backquote remainder: the command owns the tail and the function body keeps its redirect
+==================
+: `f() (:) 2>&1) ignored`
+
+---
+
+(program
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (backquote_substitution
+                        body: (backquote_substitution_body
+                          (complete_commands
+                            command: (complete_command
+                              body: (list
+                                and_or: (and_or
+                                  pipeline: (pipeline
+                                    sequence: (pipe_sequence
+                                      command: (command
+                                        body: (function_definition
+                                          name: (fname)
+                                          body: (function_body
+                                            body: (compound_command
+                                              (subshell
+                                                body: (compound_list
+                                                  body: (term
+                                                    and_or: (and_or
+                                                      pipeline: (pipeline
+                                                        sequence: (pipe_sequence
+                                                          command: (command
+                                                            body: (simple_command
+                                                              name: (cmd_name
+                                                                (word
+                                                                  (literal))))))))))))
+                                            redirects: (redirect_list
+                                              redirect: (io_redirect
+                                                number: (io_number)
+                                                body: (io_file
+                                                  operator: (greatand)
+                                                  filename: (filename
+                                                    word: (word
+                                                      (literal))))))))
+                                        remainder: (backquote_remainder
+                                          text: (backquote_remainder_text)))))))))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
 Backquote remainder: a multi-digit extra word does not become a redirect
 :cst
 ==================

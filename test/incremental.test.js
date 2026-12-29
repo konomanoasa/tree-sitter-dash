@@ -31,6 +31,35 @@ test("NUL removal preserves incremental CSTs across source contexts", () => {
   }
 });
 
+test("deleting a UTF-8 byte triggers recovery until the character is restored", () => {
+  for (const [prefix, character, suffix] of [
+    ["printf '", "é", "' after\n"],
+    ["cat <<'", "😀", "'\n$v\n😀\nprintf AFTER\n"],
+  ]) {
+    const source = prefix + character + suffix;
+    const initial = writeSource("utf8-initial", source);
+    const byte = Buffer.byteLength(prefix);
+    const length = Buffer.byteLength(character);
+    const repair = { byte, deleteBytes: length - 1, insert: character };
+    for (let offset = 0; offset < length; offset += 1) {
+      const name = `${character} missing byte ${offset}`;
+      const damage = { byte: byte + offset, deleteBytes: 1, insert: "" };
+      const broken = writeSource("utf8-broken", applyEdits(source, [damage]));
+      for (const options of [
+        { source: broken },
+        { source: initial, edits: [damage], expectedSource: broken },
+      ]) {
+        assert.equal(
+          runParse({ ...options, mode: "recovery" }).recovery,
+          true,
+          name,
+        );
+      }
+      assertIncrementalEqualsFresh(initial, initial, name, damage, repair);
+    }
+  }
+});
+
 for (const [name, source, removed, inserted] of [
   ["a hex argument loses its final digit", ": $'\\x41Z'\n", "1", ""],
   ["an empty comment gains text", "#\n", "#", "#abc"],
@@ -106,6 +135,12 @@ for (const [name, source, removed, inserted] of [
   ],
   ["backquote remainder repair", ': `printf x) ignored "`\n', ")", ""],
   ["backquote remainder separator", ": `printf x)ignored`\n", ")", ";"],
+  [
+    "backquote remainder moves from the command to the substitution",
+    ": `f() g() (:) >out) tail`\n",
+    "(:)",
+    "printf x",
+  ],
   ["backquote extra word repair", ': `(printf x) ignored "`\n', "ignored", ""],
   ["backquote extra word", ': `(printf x) ignored "`\n', "ignored", "'word'"],
   ["backquote here boundary", ": `cat <<E)E\n`\n", ")", ";"],
@@ -407,6 +442,35 @@ for (const [name, escapeText, extra] of [
 
 for (const { name, source, remove, insert, counts } of [
   {
+    name: "joining a digit to a redirect turns an argument into a descriptor",
+    source: "echo 2 >&1\n",
+    remove: "2 ",
+    insert: "2",
+    counts: [["io_number", 0, 1]],
+  },
+  {
+    name: "a final case item gains an explicit terminator",
+    source: "case x in a) :;; b) echo B\nesac\n",
+    remove: "B\n",
+    insert: "B;;\n",
+    counts: [
+      ["case_item_ns", 1, 0],
+      ["case_item", 1, 2],
+      ["dsemi", 1, 2],
+    ],
+  },
+  {
+    name: "a line continuation turns the here-document delimiter into body text",
+    source: "cat <<E\nx\\\\\nE\nprintf AFTER\n",
+    remove: "x\\\\",
+    insert: "x\\",
+    counts: [
+      ["here_document_end", 1, 0],
+      ["cmd_name", 2, 1],
+      ["line_continuation", 0, 1],
+    ],
+  },
+  {
     name: "quoted command spelling enables declaration assignments",
     source: '"exporx" X=~\n',
     remove: 'x"',
@@ -519,40 +583,15 @@ for (const { name, source, remove, insert, counts } of [
     counts: [["tilde_expansion", 0, 1]],
   },
 ]) {
-  test(`${name}: edits and restoration preserve word classification`, () => {
+  test(`${name}: edits and restoration preserve classification`, () => {
     const offset = source.indexOf(remove);
     assert.notEqual(offset, -1);
-    const finalText =
-      source.slice(0, offset) + insert + source.slice(offset + remove.length);
-    const initial = writeSource(`${name}-before`, source);
-    const final = writeSource(`${name}-after`, finalText);
-    for (const [file, text, index] of [
-      [initial, source, 1],
-      [final, finalText, 2],
-    ]) {
-      const nodes = sourceNodes(parseValidCst(file), text);
-      for (const [type, before, after] of counts) {
-        assert.equal(
-          nodes.filter((node) => node.type === type).length,
-          index === 1 ? before : after,
-          `${name}: ${type}`,
-        );
-      }
-    }
-    const byte = Buffer.byteLength(source.slice(0, offset));
     const edit = {
-      byte,
+      byte: Buffer.byteLength(source.slice(0, offset)),
       deleteBytes: Buffer.byteLength(remove),
       insert,
     };
-    const restore = {
-      byte,
-      deleteBytes: Buffer.byteLength(insert),
-      insert: remove,
-    };
-    assertIncrementalEqualsFresh(initial, final, name, edit);
-    assertIncrementalEqualsFresh(final, initial, name, restore);
-    assertIncrementalEqualsFresh(initial, initial, name, edit, restore);
+    assertClassificationEdit(name, source, edit, counts);
   });
 }
 
@@ -693,6 +732,15 @@ for (const { name, expression, edit, counts } of [
     counts: [
       ["arithmetic_source", 1, 0],
       ["arithmetic_binary_expression", 0, 1],
+    ],
+  },
+  {
+    name: "a conditional expression gains its false branch",
+    expression: "a?b:",
+    edit: { byte: 4, deleteBytes: 0, insert: "c" },
+    counts: [
+      ["arithmetic_source", 1, 0],
+      ["arithmetic_conditional_expression", 0, 1],
     ],
   },
   {

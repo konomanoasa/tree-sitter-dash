@@ -3097,6 +3097,8 @@ static bool delimiter_open_backquote(struct DelimiterReader *reader) {
   return true;
 }
 
+static bool delimiter_consume_prefix(struct DelimiterReader *reader);
+
 static bool delimiter_parameter_operator(
   struct DelimiterReader *reader,
   int32_t character
@@ -3112,7 +3114,7 @@ static bool delimiter_parameter_operator(
       return false;
     }
     character = lexer->lookahead;
-    lexer->advance(lexer, false);
+    if (!delimiter_consume_prefix(reader)) return false;
   }
   return append_codepoint(&reader->delimiter, character);
 }
@@ -3129,7 +3131,7 @@ static bool delimiter_parameter_prefix(struct DelimiterReader *reader) {
     }
     character = lexer->lookahead;
     if (character == '}') return true;
-    lexer->advance(lexer, false);
+    if (!delimiter_consume_prefix(reader)) return false;
     if (character <= 0x7f && lexer->lookahead == '}') {
       return !is_parameter_start_character(character) ||
         append_codepoint(delimiter, character);
@@ -3139,8 +3141,8 @@ static bool delimiter_parameter_prefix(struct DelimiterReader *reader) {
   if (!is_parameter_start_character(character)) {
     uint8_t bytes[4];
     size_t length;
-    lexer->advance(lexer, false);
-    return encode_utf8_scalar(character, bytes, &length) &&
+    return delimiter_consume_prefix(reader) &&
+      encode_utf8_scalar(character, bytes, &length) &&
       append_bytes(delimiter, bytes + 1, length - 1);
   }
   bool name = is_name_start_character(character);
@@ -3154,8 +3156,8 @@ static bool delimiter_parameter_prefix(struct DelimiterReader *reader) {
   if (lexer_at_input_end(lexer)) return false;
   character = lexer->lookahead;
   if (character == '}') return true;
-  lexer->advance(lexer, false);
-  return delimiter_parameter_operator(reader, character);
+  return delimiter_consume_prefix(reader) &&
+    delimiter_parameter_operator(reader, character);
 }
 
 static bool push_dollar_delimiter_group(struct DelimiterReader *reader) {
@@ -3306,14 +3308,12 @@ raw_has_backslash(const int32_t *characters, size_t start, size_t end) {
   return start < end;
 }
 
-static bool record_delimiter_quote(
+static bool record_delimiter_literal(
   struct DelimiterReader *reader,
-  const struct LookaheadLexer *lookahead,
-  size_t start
+  const int32_t *characters,
+  size_t start,
+  size_t end
 ) {
-  size_t end = lookahead_raw_cut(lookahead);
-  const int32_t *characters = lookahead->views[0].input->native->characters;
-  if (!raw_has_escaped_newline(characters, start, end)) return true;
   struct DelimiterQuoteRuns *quotes = reader->quotes;
   size_t previous_end = reader->last_quoted_end;
   if (
@@ -3337,6 +3337,31 @@ static bool record_delimiter_quote(
   return true;
 }
 
+static bool delimiter_consume_prefix(struct DelimiterReader *reader) {
+  TSLexer *lexer = reader->lexer;
+  int32_t character = lexer->lookahead;
+  lexer->advance(lexer, false);
+  if (character != '\\' || lexer->lookahead != '\\') return true;
+
+  struct LogicalLexer *input = lookahead_input(lexer);
+  if (input == NULL || input->cursor.stage_count == 0) return false;
+  size_t local = input->cursor.stage_count - 1;
+  const struct SourceStage *current = &input->cursor.initial[local];
+  if (current->kind != SOURCE_REMOVE_CONTINUATIONS) return false;
+  if (current->disabled) return true;
+  size_t end = input->consumed;
+  if (end == 0) return false;
+  if (
+    reader->quotes != NULL &&
+    !record_delimiter_literal(reader, input->native->characters, end - 1, end)
+  ) {
+    reader->delimiter.failed = true;
+    return false;
+  }
+  struct SourceStage stage = source_stage(SOURCE_REMOVE_CONTINUATIONS);
+  return lookahead_set_stages(lexer, local, &stage, 1);
+}
+
 static void delimiter_single_quoted_step(struct DelimiterReader *reader) {
   struct LookaheadLexer *lookahead = (struct LookaheadLexer *)reader->lexer;
   size_t start = reader->quotes == NULL ? 0 : lookahead_raw_cut(lookahead);
@@ -3348,9 +3373,12 @@ static void delimiter_single_quoted_step(struct DelimiterReader *reader) {
   );
   if (reader->valid) {
     reader->quote = DELIMITER_UNQUOTED;
+    if (reader->quotes == NULL) return;
+    const int32_t *characters = lookahead->views[0].input->native->characters;
+    size_t end = lookahead_raw_cut(lookahead);
     if (
-      reader->quotes != NULL &&
-      !record_delimiter_quote(reader, lookahead, start)
+      raw_has_escaped_newline(characters, start, end) &&
+      !record_delimiter_literal(reader, characters, start, end)
     ) {
       reader->delimiter.failed = true;
       reader->valid = false;
@@ -8509,7 +8537,6 @@ static bool classify_logical_source(
         source_context_pop(scanner);
     }
     if (opener == TOKEN_COUNT || is_substitution_context(opener)) {
-      /* Recovery already popped this word. */
       if (valid[NON_PATHNAME_WORD_END]) {
         return emit_symbol(&input->lexer, NON_PATHNAME_WORD_END);
       }
@@ -9263,7 +9290,6 @@ bool tree_sitter_dash_external_scanner_scan(
   }
   bool contextual_symbols[TOKEN_COUNT];
   if (recovering) {
-    /* Only non-pathname words survive recovery until their delimiter. */
     static const bool restart_symbols[TOKEN_COUNT] = {
       [NON_PATHNAME_WORD_END] = true,
     };

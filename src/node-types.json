@@ -1548,16 +1548,6 @@
             "named": true
           }
         ]
-      },
-      "remainder": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "backquote_remainder",
-            "named": true
-          }
-        ]
       }
     }
   },

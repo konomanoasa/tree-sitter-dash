@@ -1,4 +1,85 @@
 ==================
+A unary operand retains grouping inside a conditional assignment
+==================
+
+: $((result = ok ? -(x + 0xA) : !flag))
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (arithmetic_expansion
+                        expression: (arithmetic_assignment_expression
+                          left: (arithmetic_variable)
+                          operator: (arithmetic_operator)
+                          right: (arithmetic_conditional_expression
+                            condition: (arithmetic_variable)
+                            operator: (arithmetic_operator)
+                            consequence: (arithmetic_unary_expression
+                              operator: (arithmetic_operator)
+                              operand: (parenthesized_arithmetic
+                                expression: (arithmetic_binary_expression
+                                  left: (arithmetic_variable)
+                                  operator: (arithmetic_operator)
+                                  right: (arithmetic_number
+                                    prefix: (base_prefix)
+                                    (number_digits)))))
+                            operator: (arithmetic_operator)
+                            alternative: (arithmetic_unary_expression
+                              operator: (arithmetic_operator)
+                              operand: (arithmetic_variable)))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Unstructured arithmetic retains a fragment and a nested parameter
+==================
+
+: $((@ + ($value)))
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (arithmetic_expansion
+                        expression: (arithmetic_source
+                          (arithmetic_source_fragment)
+                          (arithmetic_operator)
+                          (parenthesized_arithmetic_source
+                            (parameter_expansion
+                              parameter: (variable_name)))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
 Evaluation failure preserves arithmetic source and its operators
 ==================
 

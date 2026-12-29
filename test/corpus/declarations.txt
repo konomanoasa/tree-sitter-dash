@@ -1,0 +1,108 @@
+==================
+Empty and nonempty local assignments retain their fields past a redirect
+==================
+
+local empty= arg >file=value path=~
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      name: (variable_name))
+                    word: (word
+                      (literal))
+                    redirect: (io_redirect
+                      body: (io_file
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    word: (word
+                      name: (variable_name)
+                      value: (assignment_value
+                        (tilde_expansion))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+The declaration name must be known before assigning its arguments
+==================
+
+$cmd x=~
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (parameter_expansion
+                        parameter: (variable_name))))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Forwarding through a redirect preserves the target declaration context
+==================
+
+command -p >log -- readonly x=ok
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (literal))
+                    redirect: (io_redirect
+                      body: (io_file
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    word: (word
+                      (literal))
+                    word: (word
+                      (literal))
+                    word: (word
+                      name: (variable_name)
+                      value: (assignment_value
+                        (literal))))))))))))
+  trailing: (linebreak
+    (newline_list)))

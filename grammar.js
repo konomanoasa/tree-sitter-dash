@@ -595,6 +595,13 @@ const bracedParameterExpansion = ($, word, prefix) => {
 
 const parameterPatternSource = ($) =>
   repeat1(choice($._parameter_tilde_source, $._parameter_pattern_part));
+
+const functionDefinition = ($, body) =>
+  seq(
+    $._function_definition_header,
+    field("body", alias(body, $.function_body)),
+  );
+
 const conditionalThenHeader = ($, keyword) =>
   seq(
     keyword,
@@ -1000,13 +1007,33 @@ export default grammar({
 
     command: ($) =>
       choice(
-        field("body", $.simple_command),
-        $._redirectable_compound_command,
-        field("body", $.function_definition),
+        $._simple_command_body,
+        seq(
+          $._compound_command_body,
+          optional(
+            field(
+              "remainder",
+              alias($._backquote_compound_remainder, $.backquote_remainder),
+            ),
+          ),
+        ),
       ),
 
-    _redirectable_compound_command: ($) =>
-      prec.right(
+    _simple_command_body: ($) =>
+      field(
+        "body",
+        choice(
+          $.simple_command,
+          alias($._simple_function_definition, $.function_definition),
+        ),
+      ),
+
+    _compound_command_body: ($) =>
+      choice(
+        field(
+          "body",
+          alias($._compound_function_definition, $.function_definition),
+        ),
         seq(
           field("body", $.compound_command),
           optional(
@@ -1014,12 +1041,6 @@ export default grammar({
               $._redirect_list_begin,
               optional($._horizontal_layout),
               field("redirects", $.redirect_list),
-            ),
-          ),
-          optional(
-            field(
-              "remainder",
-              alias($._backquote_compound_remainder, $.backquote_remainder),
             ),
           ),
         ),
@@ -1102,14 +1123,10 @@ export default grammar({
     _and_if: ($) => alias($._and_if_lexeme, $.and_if),
     _or_if: ($) => alias($._or_if_lexeme, $.or_if),
     bang: ($) => lexical($, $._bang_begin),
-    function_definition: ($) =>
-      seq(
-        $._function_definition_header,
-        $._function_body_continuation_boundary,
-        optional(field("linebreak", $.linebreak)),
-        optional($._horizontal_layout),
-        field("body", $.function_body),
-      ),
+    _simple_function_definition: ($) =>
+      functionDefinition($, $._simple_command_body),
+    _compound_function_definition: ($) =>
+      functionDefinition($, $._compound_command_body),
 
     _function_definition_header: ($) =>
       seq(
@@ -1118,13 +1135,9 @@ export default grammar({
         physical($, $._punct_left_parenthesis, "("),
         optional($._horizontal_layout),
         physical($, $._punct_right_parenthesis, ")"),
-      ),
-
-    function_body: ($) =>
-      choice(
-        $._redirectable_compound_command,
-        field("body", $.simple_command),
-        field("body", $.function_definition),
+        $._function_body_continuation_boundary,
+        optional(field("linebreak", $.linebreak)),
+        optional($._horizontal_layout),
       ),
 
     fname: ($) => lexical($, $._fname_begin),

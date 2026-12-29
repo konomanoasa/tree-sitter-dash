@@ -48,8 +48,19 @@ const commentRecoveryCases = [
     " ",
     `# ) \${:}`,
     "\necho AFTER\n)\n",
+    ":",
+    `$(&& # ) \${:}\necho AFTER\n)`,
   ],
-  ["backquote substitution", "echo `", "&&", " ", `# \${:}`, "\necho AFTER`\n"],
+  [
+    "backquote substitution",
+    "echo `",
+    "&&",
+    " ",
+    `# \${:}`,
+    "\necho AFTER`\n",
+    ":",
+    `\`&& # \${:}\necho AFTER\``,
+  ],
   ["backquote boundary", "echo `", "&&", " ", `# \${:}`, "`\necho AFTER\n"],
   [
     "pending here-document",
@@ -129,6 +140,7 @@ for (const [
   comment,
   after,
   replacement = ":",
+  ...enclosingWords
 ] of commentRecoveryCases) {
   test(`recovery preserves comment boundaries and repair restores the CST: ${name}`, () => {
     const damagedText = `${before}${token}${gap}${comment}${after}`;
@@ -162,12 +174,15 @@ for (const [
         [{ start, end, text: comment }],
         name,
       );
-      assert.ok(
-        !nodes.some(
-          (node) =>
-            node.type === "word" && node.start < end && node.end > start,
-        ),
-        `${name}: comment content became a word`,
+      assert.deepEqual(
+        nodes
+          .filter(
+            (node) =>
+              node.type === "word" && node.start < end && node.end > start,
+          )
+          .map((node) => node.text),
+        enclosingWords,
+        `${name}: words overlapping the comment`,
       );
       if (after.includes("echo AFTER")) {
         assert.ok(
@@ -558,6 +573,41 @@ for (const { name, source, remove, insert, owner } of [
     remove: "TARGET",
     insert: "",
     owner: "io_file",
+  },
+  {
+    name: "quoted declaration argument",
+    source: 'command export name="value" >out',
+    remove: 'value"',
+    insert: "value",
+    owner: "assignment_value",
+  },
+  {
+    name: "here-document delimiter",
+    source: "cat <<TAG; :\nbody\nTAG",
+    remove: "<<TAG",
+    insert: "<<",
+    owner: "io_here",
+  },
+  {
+    name: "parameter closed before the document terminator",
+    source: `cat <<TAG\n\${v:-word}\nTAG`,
+    remove: "}",
+    insert: "",
+    owner: "parameter_expansion",
+  },
+  {
+    name: "arithmetic closed before the document terminator",
+    source: "cat <<TAG\n$((1+2))\nTAG",
+    remove: "))",
+    insert: ")",
+    owner: "arithmetic_expansion",
+  },
+  {
+    name: "substitution inside a here-document",
+    source: "cat <<TAG\n$(printf x)\nTAG",
+    remove: ")",
+    insert: "",
+    owner: "command_substitution",
   },
   {
     name: "case pattern separator",

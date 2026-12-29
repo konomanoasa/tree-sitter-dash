@@ -24,6 +24,9 @@ test("invalid UTF-8 triggers recovery at token boundaries and inside tokens", ()
     [": \\", "\n"],
     ["# a", "b\n"],
     ["cat <<E\na", "b\nE\n"],
+    ["cat <<'E'\na", "b\nE\n"],
+    ["cat <<A", "B\nbody\nAB\n"],
+    ["echo [a", "b]\n"],
   ]) {
     const bytes = Buffer.concat([
       Buffer.from(prefix),
@@ -134,25 +137,55 @@ test("UTF-8 source points count bytes while NUL-separated continuations remain o
 
 test("isolated UTF-16 surrogates trigger recovery while U+FFFD is ordinary text", () => {
   const parser = createParser(language);
-  for (const [value, hasError] of [
-    ["\ud800", true],
-    ["\udfff", true],
-    ["\ufffd", false],
+  for (const [prefix, suffix] of [
+    ["", ""],
+    ['echo "a', 'b"\n'],
+    ["# a", "b\n"],
+    ["echo [", "]\n"],
+    ["cat <<E\na", "b\nE\n"],
+    ["cat <<'E'\na", "b\nE\n"],
   ]) {
-    const source = `echo "a${value}b"\n`;
-    assert.equal(
-      parser.parse(source).rootNode.hasError,
-      hasError,
-      JSON.stringify(source),
-    );
+    for (const [value, hasError] of [
+      ["\ud800", true],
+      ["\udfff", true],
+      ["\ufffd", false],
+    ]) {
+      const source = prefix + value + suffix;
+      assert.equal(
+        parser.parse(source).rootNode.hasError,
+        hasError,
+        JSON.stringify(source),
+      );
+    }
   }
 });
 
-test("a UTF-16 buffer boundary inside a character preserves one quoted text run", () => {
+test("splitting a UTF-16 pair preserves token kinds and code unit ranges", () => {
   const parser = createParser(language);
-  const source = 'echo "a😀b"\n';
-  const index = source.indexOf("😀");
-  const root = parser.parse(source, null, { bufferSize: index + 2 }).rootNode;
-  assert.equal(root.hasError, false, source);
-  assert.equal(root.descendantForIndex(index).text, "a😀b", source);
+  for (const [prefix, text, suffix, type] of [
+    [": ", "😀b", "\n", "literal"],
+    ["echo '", "a😀b", "'\n", "single_quote_content"],
+    ['echo "', "a😀b", '"\n', "double_quote_text"],
+    ["#", "a😀b", "\n", "comment_text"],
+    [": [", "😀", "]\n", "pattern_bracket_character_source"],
+    ["cat <<", "😀", "\nbody\n😀\n", "here_end_text"],
+    ["cat <<😀\nbody\n", "😀", "\n", "here_document_end_text"],
+    ["cat <<E\n", "a😀b", "\nE\n", "here_document_text"],
+    ["cat <<'E'\n", "a😀b", "\nE\n", "quoted_here_document_text"],
+  ]) {
+    const source = prefix + text + suffix;
+    const start = prefix.length;
+    for (const bufferSize of [2, start + text.indexOf("😀") + 2]) {
+      const root = parser.parse(source, null, { bufferSize }).rootNode;
+      assert.equal(root.hasError, false, source);
+      const node = root
+        .descendantsOfType(type)
+        .find((n) => n.startIndex === start);
+      assert.deepEqual(
+        [node?.text, node?.endIndex],
+        [text, start + text.length],
+        source,
+      );
+    }
+  }
 });

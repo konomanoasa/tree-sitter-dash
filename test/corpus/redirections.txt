@@ -1,0 +1,172 @@
+==================
+Descriptor redirects keep their operator and filename in source order
+==================
+
+: 0<&3 1>&2 2>>log 3<>data 4>|out
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    redirect: (io_redirect
+                      number: (io_number)
+                      body: (io_file
+                        operator: (lessand)
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    redirect: (io_redirect
+                      number: (io_number)
+                      body: (io_file
+                        operator: (greatand)
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    redirect: (io_redirect
+                      number: (io_number)
+                      body: (io_file
+                        operator: (dgreat)
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    redirect: (io_redirect
+                      number: (io_number)
+                      body: (io_file
+                        operator: (lessgreat)
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    redirect: (io_redirect
+                      number: (io_number)
+                      body: (io_file
+                        operator: (clobber)
+                        filename: (filename
+                          word: (word
+                            (literal))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Assignments and redirects before the command preserve the prefix boundary
+==================
+
+x=2>out 3<input cmd before>>log after
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  prefix: (cmd_prefix
+                    assignment: (assignment_word
+                      name: (variable_name)
+                      value: (assignment_value
+                        (literal)))
+                    redirect: (io_redirect
+                      body: (io_file
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    redirect: (io_redirect
+                      number: (io_number)
+                      body: (io_file
+                        filename: (filename
+                          word: (word
+                            (literal))))))
+                  word: (cmd_word
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    word: (word
+                      (literal))
+                    redirect: (io_redirect
+                      body: (io_file
+                        operator: (dgreat)
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    word: (word
+                      (literal)))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+Two digits remain a filename before another redirect
+==================
+
+: 1>22>3
+
+---
+
+(program
+  leading: (linebreak
+    (newline_list))
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
+                    (word
+                      (literal)))
+                  suffix: (cmd_suffix
+                    redirect: (io_redirect
+                      number: (io_number)
+                      body: (io_file
+                        filename: (filename
+                          word: (word
+                            (literal)))))
+                    redirect: (io_redirect
+                      body: (io_file
+                        filename: (filename
+                          word: (word
+                            (literal))))))))))))))
+  trailing: (linebreak
+    (newline_list)))
+
+==================
+A single digit attached to the next redirect leaves the first filename missing
+:error
+==================
+: 1>2>3
+---
+
+==================
+A redirect without a filename at EOF requires recovery
+:error
+==================
+2>
+---
+
+==================
+A separator cannot supply a filename
+:error
+==================
+echo before
+cat >;
+echo after
+---

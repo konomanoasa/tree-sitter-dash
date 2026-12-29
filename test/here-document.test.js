@@ -37,6 +37,86 @@ test("here-document EOF preserves declaration order without fabricated end nodes
   }
 });
 
+for (const { name, prefix, insert, suffix = "", pending, ends } of [
+  {
+    name: "unstarted pipeline",
+    prefix: "cat <<E | cat",
+    insert: "\nbody\nE\n",
+    pending: [""],
+    ends: ["E\n"],
+  },
+  {
+    name: "continued header",
+    prefix: "cat <<E \\\n",
+    insert: "\nbody\nE\n",
+    pending: [""],
+    ends: ["E\n"],
+  },
+  {
+    name: "comment after queued declarations",
+    prefix: "cat <<'A' <<-B # pending",
+    insert: "\nx\nA\ny\n\tB\n",
+    pending: ["", ""],
+    ends: ["A\n", "\tB\n"],
+  },
+  {
+    name: "partial first body",
+    prefix: "cat <<A <<B\n終",
+    insert: "\nA\nsecond\nB",
+    pending: ["終", ""],
+    ends: ["A\n", "B"],
+  },
+  {
+    name: "empty delimiter after stripped tabs",
+    prefix: "cat <<-''\nbody\n\t\t",
+    insert: "\n",
+    pending: ["body\n\t\t"],
+    ends: ["\t\t\n"],
+  },
+  {
+    name: "backquote closing before the body starts",
+    prefix: "echo `cat <<E",
+    insert: "\nbody\nE",
+    suffix: "`\n",
+    pending: [],
+    ends: ["E"],
+  },
+  {
+    name: "backquote closing inside the body",
+    prefix: "echo `cat <<E\n終",
+    insert: "\nE",
+    suffix: "`\n",
+    pending: ["終"],
+    ends: ["E"],
+  },
+]) {
+  test(`${name}: inserting and removing terminators restores EOF ownership`, () => {
+    const initial = writeSource(name, prefix + suffix);
+    const final = writeSource(name, prefix + insert + suffix);
+    const before = sourceNodes(parseValidCst(initial), prefix + suffix);
+    assert.deepEqual(
+      before
+        .filter((node) => node.type === "here_document")
+        .map((node) => node.text),
+      pending,
+    );
+    assert.ok(!before.some((node) => node.type === "here_document_end"));
+    const after = sourceNodes(parseValidCst(final), prefix + insert + suffix);
+    assert.deepEqual(
+      after
+        .filter((node) => node.type === "here_document_end")
+        .map((node) => node.text),
+      ends,
+    );
+    const byte = Buffer.byteLength(prefix);
+    const add = { byte, deleteBytes: 0, insert };
+    const remove = { byte, deleteBytes: Buffer.byteLength(insert), insert: "" };
+    assertIncrementalEqualsFresh(initial, final, name, add);
+    assertIncrementalEqualsFresh(final, initial, name, remove);
+    assertIncrementalEqualsFresh(initial, initial, name, add, remove);
+  });
+}
+
 test("bracket lookahead skips delimiter lines inside here-document substitutions", () => {
   for (const { body, ends = [] } of [
     { body: "$(printf '%s' '\nE\n')" },
@@ -388,6 +468,36 @@ test("here-document delimiter matching precedes continuation joining", () => {
   }
 });
 
+test("paired backslashes keep the next terminator visible in an expanded body", () => {
+  for (const { word, slashes, escapes, continued } of [
+    { word: "E", slashes: 1, escapes: 0, continued: true },
+    { word: "E", slashes: 2, escapes: 1, continued: false },
+    { word: "E", slashes: 3, escapes: 1, continued: true },
+    { word: "E", slashes: 4, escapes: 2, continued: false },
+    { word: "'E'", slashes: 1, escapes: 0, continued: false },
+    { word: "'E'", slashes: 2, escapes: 0, continued: false },
+  ]) {
+    const line = `x${"\\".repeat(slashes)}\n`;
+    const source = `cat <<${word}\n${line}E\nprintf AFTER\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("body-escapes", source)),
+      source,
+    );
+    for (const [type, expected] of [
+      ["here_document_escape", Array(escapes).fill("\\\\")],
+      ["line_continuation", continued ? ["\\"] : []],
+      ["here_document_end_text", continued ? [] : ["E"]],
+      ["cmd_name", continued ? ["cat"] : ["cat", "printf"]],
+    ]) {
+      assert.deepEqual(
+        nodes.filter((node) => node.type === type).map((node) => node.text),
+        expected,
+        `${source}: ${type}`,
+      );
+    }
+  }
+});
+
 test("delimiter source uses quote removal without command or parameter validation", () => {
   for (const [word, end] of [
     ["$(if)", "$(if)"],
@@ -586,6 +696,47 @@ test("editing delimiter spellings switches between EOF body and a matching termi
       remove,
       repair,
     );
+  }
+});
+
+test("a delimiter parameter consumes its own backslash before the next line continuation", () => {
+  for (const [prefix, end, quote, gap = ""] of [
+    ["", `\${}}`, ""],
+    ["#", `\${#}}`, ""],
+    ["x", `\${x\\}}`, ""],
+    ["x:", `\${x:\\}}`, "", "\0"],
+    ["12", `\${12\\}}`, '"'],
+  ]) {
+    const start = `cat <<${quote}\${${prefix}\\\\${gap}`;
+    const tail = `}}${quote}\n$probe\n${end}\necho AFTER\n`;
+    const name = `delimiter-prefix-${prefix}`;
+    const initial = writeSource(`${name}-initial`, start + tail);
+    const source = `${start}\n${tail}`;
+    const final = writeSource(`${name}-continued`, source);
+    const nodes = sourceNodes(parseValidCst(final), source);
+    for (const [type, expected] of [
+      ["line_continuation", ["\\"]],
+      ["here_document_end_text", [end]],
+      ["parameter_expansion", quote ? [] : ["$probe"]],
+      ["cmd_name", ["cat", "echo"]],
+    ]) {
+      assert.deepEqual(
+        nodes.filter((node) => node.type === type).map((node) => node.text),
+        expected,
+        `${source}: ${type}`,
+      );
+    }
+    const byte = Buffer.byteLength(start);
+    assertIncrementalEqualsFresh(initial, final, name, {
+      byte,
+      deleteBytes: 0,
+      insert: "\n",
+    });
+    assertIncrementalEqualsFresh(final, initial, name, {
+      byte,
+      deleteBytes: 1,
+      insert: "",
+    });
   }
 });
 
@@ -807,16 +958,32 @@ for (const [name, initialWord, finalWord, initialType, finalType] of [
   });
 }
 
-for (const [name, prefix, suffix] of [
-  ["top-level", "", ""],
-  ["substitution", "echo $(\n", ")\n"],
-  ["backquote", "echo `\n", "`\n"],
+for (const {
+  name,
+  prefix = "",
+  suffix = "",
+  word = "A",
+  quotedWord = "'A'",
+} of [
+  { name: "top-level" },
+  { name: "substitution", prefix: "echo $(\n", suffix: ")\n" },
+  { name: "backquote", prefix: "echo `\n", suffix: "`\n" },
+  {
+    name: "arithmetic value operand",
+    word: `$((1+\${x:-'2'}))`,
+    quotedWord: `"$((1+\${x:-'2'}))"`,
+  },
+  {
+    name: "arithmetic pattern operand",
+    word: `$((1+\${x#2}))`,
+    quotedWord: `$((1+\${x#'2'}))`,
+  },
 ]) {
   test(`${name}: quoting the first queued delimiter suppresses only its own expansions`, () => {
-    const body =
-      "\n$v $(printf first) $((1+2))\nA\n$v $(printf second)\nB\necho AFTER\n";
-    const initialText = `${prefix}cat <<A <<B${body}${suffix}`;
-    const finalText = `${prefix}cat <<'A' <<B${body}${suffix}`;
+    const header = `${prefix}cat <<`;
+    const body = ` <<B\n$v $(printf first) $((1+2))\n${word}\n$v $(printf second)\nB\necho AFTER\n${suffix}`;
+    const initialText = header + word + body;
+    const finalText = header + quotedWord + body;
     const initial = writeSource("queued-expanded", initialText);
     const final = writeSource("queued-quoted", finalText);
     for (const [file, text, quoted] of [
@@ -828,7 +995,7 @@ for (const [name, prefix, suffix] of [
         nodes
           .filter(({ type }) => type === "here_document_end_text")
           .map(({ text }) => text),
-        ["A", "B"],
+        [word, "B"],
       );
       assert.equal(
         nodes.filter(({ type }) => type === "quoted_here_document_body").length,
@@ -852,9 +1019,17 @@ for (const [name, prefix, suffix] of [
         nodes.some(({ type, text }) => type === "word" && text === "AFTER"),
       );
     }
-    const byte = Buffer.byteLength(prefix) + 6;
-    const edit = { byte, deleteBytes: 1, insert: "'A'" };
-    const restore = { byte, deleteBytes: 3, insert: "A" };
+    const byte = Buffer.byteLength(header);
+    const edit = {
+      byte,
+      deleteBytes: Buffer.byteLength(word),
+      insert: quotedWord,
+    };
+    const restore = {
+      byte,
+      deleteBytes: Buffer.byteLength(quotedWord),
+      insert: word,
+    };
     assertIncrementalEqualsFresh(initial, final, name, edit);
     assertIncrementalEqualsFresh(final, initial, name, restore);
     assertIncrementalEqualsFresh(initial, initial, name, edit, restore);

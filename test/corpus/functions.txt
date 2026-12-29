@@ -776,48 +776,48 @@ holder() { :; }>function_output & holder
 ---
 
 (program
-  (linebreak
+  leading: (linebreak
     (newline_list))
-  (complete_commands
-    (complete_command
-      (list
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (function_definition
-                  (fname)
-                  (function_body
-                    (compound_command
+  commands: (complete_commands
+    command: (complete_command
+      body: (list
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (function_definition
+                  name: (fname)
+                  body: (function_body
+                    body: (compound_command
                       (brace_group
-                        (compound_list
-                          (term
-                            (and_or
-                              (pipeline
-                                (pipe_sequence
-                                  (command
-                                    (simple_command
-                                      (cmd_name
+                        body: (compound_list
+                          body: (term
+                            and_or: (and_or
+                              pipeline: (pipeline
+                                sequence: (pipe_sequence
+                                  command: (command
+                                    body: (simple_command
+                                      name: (cmd_name
                                         (word
                                           (literal)))))))))
-                          (separator
-                            (separator_op)))))
-                    (redirect_list
-                      (io_redirect
-                        (io_file
-                          (filename
-                            (word
+                          terminator: (separator
+                            operator: (separator_op)))))
+                    redirects: (redirect_list
+                      redirect: (io_redirect
+                        body: (io_file
+                          filename: (filename
+                            word: (word
                               (literal))))))))))))
-        (separator_op)
-        (and_or
-          (pipeline
-            (pipe_sequence
-              (command
-                (simple_command
-                  (cmd_name
+        separator: (separator_op)
+        and_or: (and_or
+          pipeline: (pipeline
+            sequence: (pipe_sequence
+              command: (command
+                body: (simple_command
+                  name: (cmd_name
                     (word
                       (literal)))))))))))
-  (linebreak
+  trailing: (linebreak
     (newline_list)))
 
 ==================

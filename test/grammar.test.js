@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import language from "tree-sitter-dash";
 import {
   assertCstOutputsEqual,
   hasRecovery,
-  nodeIdentity,
-  parseCst,
   sourceNodes,
 } from "./support/cst.js";
 import {
   assertIncrementalEqualsFresh,
+  createParser,
   parseValidCst,
   runParse,
   writeSource,
@@ -116,6 +116,57 @@ test("quoted separators preserve their source and restart pathname brackets", ()
     );
   }
 });
+
+for (const [name, marked] of [
+  ["control operators", "one &§& two |§| three"],
+  [
+    "function and case boundaries",
+    "wor§ker() { ca§se x i§n a) : ;§; b) :;; es§ac; }",
+  ],
+  ["loop header and keywords", "fo§r na§me in o§ne; d§o :; do§ne"],
+  [
+    "assignment and declaration",
+    "A§B=val§ue com§mand -§p -- re§adonly va§r=~ro§ot/bin",
+  ],
+  ["redirect operators", ": 2>§>lo§g 3<§&0 4>§&1 5<§>db 6>§|out"],
+  ["quoted and unquoted Unicode words", 'pri§ntf é§😀§終 "文§字"'],
+  ["parameter names and operators", `: "\${a§b:§-wo§rd}" \${1§2%§%a*}`],
+  ["nested expansion openers", ': "$§{x:-$§(echo $§(§(1+2)§))}"'],
+  ["arithmetic lexemes", ": $((va§r <§<= 0§xA§F))"],
+  ["dynamic arithmetic", ": $((1§2 + $§{n} + (o§ther)))"],
+  ["bracket classes", "printf [[:al§pha:]] [a-§z]"],
+]) {
+  test(`line continuations in ${name} preserve logical structure and physical ranges`, () => {
+    const parts = marked.split("§");
+    const logical = `${parts.join("")}\n`;
+    const nodes = (source) =>
+      sourceNodes(parseValidCst(writeSource(name, source)), source);
+    const structure = (entries) =>
+      entries
+        .filter((node) => node.type !== "line_continuation")
+        .map(({ type, field, depth, text }) => [
+          type,
+          field,
+          depth,
+          text.replaceAll("\\\n", ""),
+        ]);
+    const expected = structure(nodes(logical));
+    for (const join of ["\\\n", "\\\n\\\n"]) {
+      const source = `${parts.join(join)}\n`;
+      const actual = nodes(source);
+      assert.deepEqual(structure(actual), expected, source);
+      assert.deepEqual(
+        actual
+          .filter((node) => node.type === "line_continuation")
+          .map((node) => node.start),
+        [...source.matchAll(/\\\n/g)].map((match) =>
+          Buffer.byteLength(source.slice(0, match.index)),
+        ),
+        source,
+      );
+    }
+  });
+}
 
 test("backquotes remove backslash-newline before decoding their body", () => {
   for (const [name, source, type, text] of [
@@ -227,6 +278,40 @@ test("static command words obey function name rules across layout and enclosing 
         }
       }
     }
+  }
+});
+
+test("function names exclude exact builtin names after line joining", () => {
+  for (const name of [
+    "break",
+    "continue",
+    "eval",
+    "exec",
+    "exit",
+    "export",
+    "local",
+    "readonly",
+    "return",
+    "set",
+    "shift",
+    "times",
+    "trap",
+    "unset",
+  ]) {
+    const folded = `${name[0]}\\\n${name.slice(1)}`;
+    const invalid = writeSource(name, `${folded}() :\n`);
+    assert.equal(
+      runParse({ source: invalid, mode: "recovery" }).recovery,
+      true,
+      name,
+    );
+    const source = `${folded}_fn() :\n`;
+    const nodes = sourceNodes(parseValidCst(writeSource(name, source)), source);
+    assert.deepEqual(
+      nodes.filter((node) => node.type === "fname").map((node) => node.text),
+      [`${folded}_fn`],
+      name,
+    );
   }
 });
 
@@ -367,6 +452,36 @@ test("one-digit descriptors remain distinct from multi-digit argument words", ()
   }
 });
 
+test("only an adjacent unquoted digit supplies a file descriptor", () => {
+  for (const [prefix, role, text] of [
+    ["2", "io_number", "2"],
+    ["2\\\n", "io_number", "2"],
+    ["2 ", "word", "2"],
+    ["2\\\n ", "word", "2"],
+    ["1\\\n2", "word", "1\\\n2"],
+    ['"2"', "word", '"2"'],
+    ["\\2", "word", "\\2"],
+    ["x2", "word", "x2"],
+  ]) {
+    const source = `echo ${prefix}>&1\n`;
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("descriptor", source)),
+      source,
+    );
+    assert.deepEqual(
+      nodes
+        .filter((node) => node.type === "io_number" || node.type === "word")
+        .map((node) => [node.type, node.text]),
+      [
+        ["word", "echo"],
+        [role, text],
+        ["word", "1"],
+      ],
+      source,
+    );
+  }
+});
+
 test("retained body words distinguish arguments, assignments and empty function names", () => {
   for (const [delimiter, body, assignment] of [
     ["A", "", false],
@@ -430,13 +545,17 @@ test("retained body words distinguish arguments, assignments and empty function 
   assert.equal(nodes.filter(({ type }) => type === "fname").length, 0);
 });
 
-test("legacy remainder boundaries are preserved across enclosing expansion contexts", () => {
-  for (const inner of [
-    'printf 2) "',
-    '(printf 2) ignored "',
-    'printf 2 (ignored "',
-    'a=2 (ignored "',
-    "cat <<E)2\nE\n",
+test("backquote remainders preserve their owner and range across expansion contexts", () => {
+  for (const [inner, owner, tail] of [
+    ['printf 2) "', "backquote_substitution", ') "'],
+    ['(printf 2) ignored "', "command", ' ignored "'],
+    ['f() (:) ignored "', "command", ' ignored "'],
+    ['f() g() { :; } 2>&1 ignored "', "command", ' ignored "'],
+    ['f() printf 2) "', "backquote_substitution", ') "'],
+    ['f() g() printf 2 (ignored "', "complete_command", '(ignored "'],
+    ['printf 2 (ignored "', "complete_command", '(ignored "'],
+    ['a=2 (ignored "', "complete_command", '(ignored "'],
+    ["cat <<E)2\nE\n", "backquote_substitution", ")2\nE\n"],
   ]) {
     const substitution = `\`${inner}\``;
     for (const source of [
@@ -448,20 +567,30 @@ test("legacy remainder boundaries are preserved across enclosing expansion conte
       `cat <<OUT\n${substitution}\nOUT\n`,
     ]) {
       const output = parseValidCst(writeSource("legacy-context", source));
+      const nodes = sourceNodes(output, source);
       if (source.startsWith(": [")) {
         assert.deepEqual(
-          sourceNodes(output, source)
+          nodes
             .filter(({ type }) => type === "pattern_bracket_source")
             .map(({ text }) => text),
           [`[${substitution}]`],
           source,
         );
       }
-      assert.equal(
-        parseCst(output).filter(
-          (entry) => nodeIdentity(entry).type === "backquote_remainder",
-        ).length,
-        1,
+      const remainders = nodes.filter(
+        ({ type }) => type === "backquote_remainder",
+      );
+      assert.equal(remainders.length, 1, source);
+      const [remainder] = remainders;
+      const parent = nodes.findLast(
+        (node) =>
+          node.depth < remainder.depth &&
+          node.start <= remainder.start &&
+          node.end >= remainder.end,
+      );
+      assert.deepEqual(
+        [parent?.type, remainder.field, remainder.text],
+        [owner, "remainder", tail],
         source,
       );
     }
@@ -509,30 +638,51 @@ test("incomplete and invalid colon-brace parameters require recovery across cont
 });
 
 test("arithmetic boundaries are independent of evaluation success and surrounding quotes", () => {
-  for (const expression of [
-    "",
-    "1+",
-    "@",
-    '"1"',
-    "'1'",
-    "1,2",
-    "++1",
-    "\\(",
-    "\\)",
-    "x) y",
-    "1) ",
-    "(1) 2",
-    "$",
-    `\${x:-2}+3`,
-    "$(printf 2)+3",
+  for (const [expression, kind] of [
+    ["", null],
+    ["1+", "arithmetic_source"],
+    ["@", "arithmetic_source"],
+    ['"1"', "arithmetic_source"],
+    ["'1'", "arithmetic_source"],
+    ["1,2", "arithmetic_source"],
+    ["++1", "arithmetic_unary_expression"],
+    ["(a=2)", "parenthesized_arithmetic"],
+    ["0xff", "arithmetic_number"],
+    ["0x$hex", "arithmetic_source"],
+    ["a ? b :", "arithmetic_source"],
+    ["\\(", "arithmetic_source"],
+    ["\\)", "arithmetic_source"],
+    ["x) y", "arithmetic_source"],
+    ["1) ", "arithmetic_source"],
+    ["(1) 2", "arithmetic_source"],
+    ["$", "arithmetic_source"],
+    [`\${x:-2}+3`, "arithmetic_source"],
+    ["$(printf 2)+3", "arithmetic_source"],
   ]) {
     for (const quoted of [false, true]) {
       const expansion = `$((${expression}))`;
       const source = `: ${quoted ? `"${expansion}"` : expansion}\n`;
       const output = parseValidCst(writeSource("arithmetic-source", source));
-      assert.match(output, /arithmetic_expansion/);
-      if (!expression.includes("$(printf"))
-        assert.doesNotMatch(output, /command_substitution/);
+      const nodes = sourceNodes(output, source);
+      assert.deepEqual(
+        nodes
+          .filter((node) => node.type === "arithmetic_expansion")
+          .map((node) => node.text),
+        [expansion],
+        source,
+      );
+      assert.equal(
+        nodes.find((node) => node.field === "expression")?.type ?? null,
+        kind,
+        source,
+      );
+      assert.deepEqual(
+        nodes
+          .filter((node) => node.type === "command_substitution")
+          .map((node) => node.text),
+        expression === "$(printf 2)+3" ? ["$(printf 2)"] : [],
+        source,
+      );
     }
   }
 });
@@ -594,6 +744,38 @@ test("static declaration names retain assignment arguments through quotes, optio
       writeSource("ordinary-command", `${name} x=~\n`),
     );
     assert.doesNotMatch(output, /name: variable_name|tilde_expansion/, name);
+  }
+});
+
+test("declaration arguments are scoped to the command that accepts them", () => {
+  for (const { source, names } of [
+    { source: 'export x=1 "y=2" z\\=3 1a=4 last=5', names: ["x", "last"] },
+    {
+      source: "export a=1 | echo b=2; command echo c=3 && readonly d=4",
+      names: ["a", "d"],
+    },
+    {
+      source: 'local a="$(echo b=2; readonly c=3)" d=4',
+      names: ["a", "c", "d"],
+    },
+    { source: "command <<E export x=1\nbody\nE", names: ["x"] },
+    { source: "readonly <<x=y name=1\nbody\nx=y", names: ["name"] },
+    { source: "command -v export x=1; command -- export y=2", names: ["y"] },
+    { source: `command $cmd x=1; ex\${suffix} y=2`, names: [] },
+  ]) {
+    const nodes = sourceNodes(
+      parseValidCst(writeSource("declaration-scope", source)),
+      source,
+    );
+    assert.deepEqual(
+      nodes
+        .filter(
+          ({ type, field }) => type === "variable_name" && field === "name",
+        )
+        .map((node) => node.text),
+      names,
+      source,
+    );
   }
 });
 
@@ -700,6 +882,7 @@ test("tilde eligibility depends on the complete logical username in each context
 });
 
 test("only pathname words split bracket expressions at path separators", () => {
+  const parser = createParser(language);
   for (const [source, ...brackets] of [
     ["for x in [a/b] [x]/[y]; do :; done\n", "[x]", "[y]"],
     ["x=[a/b] [c/d] <[e/f] [g/h]\n", "[a/b]", "[e/f]"],
@@ -727,6 +910,17 @@ test("only pathname words split bracket expressions at path separators", () => {
         .filter(({ type }) => type === "pattern_bracket_source")
         .map(({ text }) => text),
       brackets,
+      source,
+    );
+    const root = parser.parse(source).rootNode;
+    assert.deepEqual(
+      root
+        .descendantsOfType("pattern_bracket_source")
+        .map((node) => [
+          node.childForFieldName("opening")?.text,
+          node.childForFieldName("closing")?.text,
+        ]),
+      brackets.map(() => ["[", "]"]),
       source,
     );
   }
