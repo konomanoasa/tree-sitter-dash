@@ -18,7 +18,7 @@
     }
   ],
   "metadata": {
-    "version": "0.12.0",
+    "version": "0.12.1",
     "description": "Tree-sitter grammar for dash.",
     "license": "MIT",
     "links": {
