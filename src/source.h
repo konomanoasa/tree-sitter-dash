@@ -20,7 +20,6 @@ enum SourceResult {
 enum SourceStageKind {
   SOURCE_REMOVE_CONTINUATIONS,
   SOURCE_BACKQUOTE_DECODE,
-  SOURCE_STRIP_LEADING_TABS,
   SOURCE_HERE_DOCUMENT,
 };
 
@@ -107,8 +106,7 @@ struct SourceCursor {
 static inline struct SourceStage source_stage(enum SourceStageKind kind) {
   struct SourceStage stage = {
     .kind = kind,
-    .at_line_start =
-      kind == SOURCE_STRIP_LEADING_TABS || kind == SOURCE_HERE_DOCUMENT,
+    .at_line_start = kind == SOURCE_HERE_DOCUMENT,
   };
   return stage;
 }
@@ -326,13 +324,6 @@ static inline bool source_feed_stage(
     }
     stage->at_line_start = character.value == '\n';
     stage->tab_prefix = false;
-    return source_feed_stage(cursor, index + 1, character);
-  }
-  if (stage->kind == SOURCE_STRIP_LEADING_TABS) {
-    if (!stage->disabled && stage->at_line_start && character.value == '\t') {
-      return source_remove_tab(cursor, character, index);
-    }
-    stage->at_line_start = character.value == '\n';
     return source_feed_stage(cursor, index + 1, character);
   }
   if (stage->disabled) {
@@ -603,7 +594,6 @@ source_pending_is_valid(const struct SourceStage *stage, bool ended) {
   const struct SourceOrigin *origin = &stage->pending.origin;
   return !ended &&
     !stage->disabled &&
-    stage->kind != SOURCE_STRIP_LEADING_TABS &&
     origin->start <= origin->character &&
     origin->character < origin->end;
 }

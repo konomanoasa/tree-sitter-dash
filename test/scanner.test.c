@@ -454,47 +454,33 @@ static void test_adjacent_runs_and_bare_newlines_follow_each_pass(void) {
   }
 }
 
-static void test_tab_stripping_follows_joined_line_starts(void) {
-  struct SourceStage stages[] = {
-    source_stage(SOURCE_REMOVE_CONTINUATIONS),
-    source_stage(SOURCE_STRIP_LEADING_TABS),
-  };
+static void
+test_here_document_tabs_are_stripped_only_at_logical_line_starts(void) {
+  struct SourceStage stage = source_stage(SOURCE_HERE_DOCUMENT);
+  stage.strip_tabs = true;
   const int32_t input[] = {'\t', '\\', '\n', '\t', 'I', 'N', '\n'};
-  const int32_t expected[] = {'I', 'N', '\n'};
+  const int32_t expected[] = {'\\', '\n', '\t', 'I', 'N', '\n'};
   struct SourceTestInput reader = {
     .characters = input,
     .length = ARRAY_LENGTH(input)
   };
   struct SourceCursor cursor;
-  assert(source_cursor_init(
-    &cursor,
-    stages,
-    ARRAY_LENGTH(stages),
-    source_test_read,
-    &reader
-  ));
+  assert(source_cursor_init(&cursor, &stage, 1, source_test_read, &reader));
   source_expect(&cursor, expected, ARRAY_LENGTH(expected));
-  assert(cursor.removal_count == 3);
+  assert(cursor.removal_count == 1);
   assert(cursor.removals[0].kind == SOURCE_REMOVED_TAB);
-  assert(cursor.removals[1].kind == SOURCE_REMOVED_CONTINUATION);
-  assert(cursor.removals[2].kind == SOURCE_REMOVED_TAB);
   source_cursor_clear(&cursor);
 
-  const int32_t spaced[] = {' ', '\\', '\n', '\t', 'I', 'N', '\n'};
-  const int32_t spaced_expected[] = {' ', '\t', 'I', 'N', '\n'};
+  const int32_t joined[] = {'a', '\\', '\n', '\t', 'I', 'N', '\n'};
+  const int32_t joined_expected[] = {'a', '\t', 'I', 'N', '\n'};
   reader = (struct SourceTestInput){
-    .characters = spaced,
-    .length = ARRAY_LENGTH(spaced)
+    .characters = joined,
+    .length = ARRAY_LENGTH(joined)
   };
-  assert(source_cursor_init(
-    &cursor,
-    stages,
-    ARRAY_LENGTH(stages),
-    source_test_read,
-    &reader
-  ));
-  source_expect(&cursor, spaced_expected, ARRAY_LENGTH(spaced_expected));
+  assert(source_cursor_init(&cursor, &stage, 1, source_test_read, &reader));
+  source_expect(&cursor, joined_expected, ARRAY_LENGTH(joined_expected));
   assert(cursor.removal_count == 1);
+  assert(cursor.removals[0].kind == SOURCE_REMOVED_CONTINUATION);
   source_cursor_clear(&cursor);
 }
 
@@ -1349,7 +1335,7 @@ static void test_here_document_readers_keep_the_owning_source_view(void) {
   struct SourceStage stages[] = {
     source_stage(SOURCE_REMOVE_CONTINUATIONS),
     source_stage(SOURCE_REMOVE_CONTINUATIONS),
-    source_stage(SOURCE_STRIP_LEADING_TABS),
+    source_stage(SOURCE_REMOVE_CONTINUATIONS),
     source_stage(SOURCE_REMOVE_CONTINUATIONS),
     source_stage(SOURCE_BACKQUOTE_DECODE),
     source_stage(SOURCE_REMOVE_CONTINUATIONS),
@@ -5266,7 +5252,7 @@ int main(void) {
   test_backquote_source_records_units_and_boundaries();
   test_source_pass_order_controls_removal();
   test_adjacent_runs_and_bare_newlines_follow_each_pass();
-  test_tab_stripping_follows_joined_line_starts();
+  test_here_document_tabs_are_stripped_only_at_logical_line_starts();
   test_every_raw_cut_restores_pending_source_without_rereading();
   test_snapshot_capacity_and_invalid_data_are_transactional();
   test_logical_context_changes_reclassify_cached_lookahead();
